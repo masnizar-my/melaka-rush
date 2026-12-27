@@ -1,0 +1,214 @@
+// DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary.
+import { CFG } from './config.js';
+import { rm } from './economy.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class UI {
+  constructor(game) {
+    this.g = game;
+    this.mini = $('mini').getContext('2d');
+    this._phoneT = 0;
+    $('phoneToggle').onclick = () => { $('phone').classList.toggle('min'); $('phoneToggle').textContent = $('phone').classList.contains('min') ? '+' : '–'; };
+    $('phoneBody').addEventListener('click', (e) => this._phoneClick(e));
+    $('mini').addEventListener('click', () => this.g.openMap());
+  }
+
+  toast(msg, kind = 'info') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind; el.textContent = msg;
+    const box = $('toasts'); box.prepend(el);
+    while (box.children.length > 3) box.lastChild.remove();
+    setTimeout(() => el.remove(), 3800);
+  }
+
+  hud(sh, bike, dt) {
+    const h = sh.clockHour, hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+    $('vClock').textContent = `${hh}:${String(mm).padStart(2, '0')}`;
+    const L = Math.ceil(sh.timeLeft);
+    $('vLeft').textContent = `${Math.floor(L / 60)}:${String(L % 60).padStart(2, '0')} left`;
+    $('sClock').style.color = sh.timeLeft < 30 ? '#ff8a80' : '';
+    $('vCash').textContent = rm(sh.cash); $('vCash').style.color = sh.cash < 10 ? '#ffab91' : '';
+    $('vApp').textContent = rm(sh.app);
+    $('vFuelL').textContent = sh.fuel.toFixed(1) + 'L';
+    const f = sh.fuel / CFG.TANK;
+    $('mFuel').style.width = (f * 100) + '%'; $('mFuel').style.background = f < 0.15 ? '#ff5252' : f < 0.3 ? '#ffb300' : '';
+    $('mHp').style.width = sh.hp + '%'; $('mHp').style.background = sh.hp < 35 ? '#ff5252' : sh.hp < 65 ? '#ffb300' : '#4fc3f7';
+    $('vRate').textContent = sh.ratingAvg.toFixed(1) + '★';
+    $('surge').classList.toggle('hidden', !sh.surge);
+    $('vSpeed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
+    this._phoneT -= dt;
+    if (this._phoneT <= 0) { this._phoneT = 0.25; this.phone(sh); }
+  }
+
+  phone(sh) {
+    const rows = [];
+    for (const o of sh.active) {
+      const left = Math.max(0, o.deadline - sh.time);
+      const late = sh.time > o.deadline;
+      const where = o.state === 'toPickup' ? `🟢 Pick up: ${o.eat.n}` : `🟠 Deliver: ${o.customer} · ${o.dropName}`;
+      rows.push(`<div class="ord ${sh.nav === o ? 'nav' : ''}" data-nav="${o.id}" style="border-left-color:${o.state === 'toPickup' ? '#00e676' : '#ff9100'}">
+        <div class="fee">${rm(o.fee)}</div>
+        <div class="t">${where}</div>
+        <div class="m">${o.qty}× ${o.food} ${o.cash ? `<span class="tag cash">CASH ${rm(o.cost)}</span>` : '<span class="tag app">CASHLESS</span>'}${o.fragile ? '<span class="tag frag">SPILLS</span>' : ''}</div>
+        <div class="m">${late ? '<b style="color:#ff8a80">LATE!</b>' : `⏱ ${Math.ceil(left)}s`} · ${Math.round(o.dist || 0)}m ${o.state === 'toDrop' ? `· <span class="cond">food ${Math.round(o.cond)}%</span>` : ''}</div>
+      </div>`);
+    }
+    if (!sh.offers.length && sh.active.length < CFG.MAX_CARRY) rows.push('<div class="empty">Waiting for orders… ride around 🛵</div>');
+    for (const o of sh.offers) {
+      const why = sh.canAccept(o);
+      const ttl = Math.max(0, (o.expires - sh.time) / CFG.OFFER_TTL);
+      const d = Math.hypot(o.eat.x - this.g.bike.x, o.eat.z - this.g.bike.z);
+      rows.push(`<div class="ord offer">
+        <div class="fee">${rm(o.fee)}</div>
+        <div class="t">🍽️ ${o.eat.n}</div>
+        <div class="m">${o.qty}× ${o.food}</div>
+        <div class="m">${o.cash ? `<span class="tag cash">CASH · pay ${rm(o.cost)}</span>` : '<span class="tag app">CASHLESS</span>'}${o.fragile ? '<span class="tag frag">SPILLS</span>' : ''}${sh.surge ? '<span class="tag surge">SURGE</span>' : ''}</div>
+        <div class="m">${Math.round(d)}m away · trip ${o.km.toFixed(1)}km</div>
+        <div class="btnrow"><button class="acc ${why ? 'no' : ''}" data-acc="${o.id}">${why ? '✋ ' + (o.cash && sh.cash < o.cost ? 'No cash' : 'Box full') : '✔ Accept'}</button><button data-dec="${o.id}">✖</button></div>
+        <div class="exp" style="width:${ttl * 100}%"></div>
+      </div>`);
+    }
+    const html = rows.join('');
+    if (html !== this._lastPhone) { $('phoneBody').innerHTML = html; this._lastPhone = html; }
+  }
+
+  _phoneClick(e) {
+    const sh = this.g.shift; if (!sh) return;
+    const t = e.target.closest('[data-acc],[data-dec],[data-nav]'); if (!t) return;
+    if (t.dataset.acc) {
+      const o = sh.offers.find(x => x.id == t.dataset.acc); if (!o) return;
+      const why = sh.accept(o);
+      if (why) { this.toast('✋ ' + why, 'warn'); this.g.sfx.bad(); }
+      else { this.toast(`📍 Head to ${o.eat.n}`, 'info'); this.g.sfx.pickup(); }
+    } else if (t.dataset.dec) {
+      const o = sh.offers.find(x => x.id == t.dataset.dec); if (o) sh.decline(o);
+    } else if (t.dataset.nav) {
+      const o = sh.active.find(x => x.id == t.dataset.nav); if (o) { sh.nav = o; this.g.onNav(); }
+    }
+    this._lastPhone = ''; this.phone(sh);
+  }
+
+  action(html) {
+    const el = $('action');
+    if (!html) { if (!el.classList.contains('hidden')) { el.classList.add('hidden'); this._act = ''; } return; }
+    el.classList.remove('hidden');
+    if (this._act !== html) { el.innerHTML = html; this._act = html; }
+  }
+
+  pickupBar(frac) {
+    const el = $('pickupBar');
+    if (frac <= 0) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden'); el.firstElementChild.style.width = Math.min(100, frac * 100) + '%';
+  }
+
+  street(name) { const el = $('street'); el.textContent = name || '—'; }
+
+  // ---------- maps ----------
+  _markers(sh) {
+    const g = this.g.graph, out = [];
+    for (const s of this.g.world.stations) out.push({ x: s.x, z: s.z, c: '#e53935', r: 4, label: '⛽' });
+    if (sh) {
+      for (const o of sh.offers) out.push({ x: o.eat.x, z: o.eat.z, c: '#ffffff', r: 4 });
+      for (const o of sh.active) {
+        const t = sh.targetOf(o);
+        out.push({ x: t.x, z: t.z, c: o.state === 'toPickup' ? '#00e676' : '#ff9100', r: 6 });
+      }
+    }
+    return out;
+  }
+
+  minimap(bike, route) {
+    const ctx = this.mini, W = 300, R = 150;
+    const mm = this.g.world.minimap;
+    const zoom = 1.0 / 0.3 * 0.9; // ~0.9 px per metre on 300px canvas => 166m radius
+    const s = mm.scale;
+    ctx.save();
+    ctx.clearRect(0, 0, W, W);
+    ctx.beginPath(); ctx.arc(R, R, R, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = '#c9cfa4'; ctx.fillRect(0, 0, W, W);
+    ctx.translate(R, R);
+    ctx.rotate(Math.PI + bike.heading);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-(bike.x - mm.x0) * s, -(bike.z - mm.z0) * s);
+    ctx.drawImage(mm.canvas, 0, 0);
+    const P = (x, z) => [(x - mm.x0) * s, (z - mm.z0) * s];
+    if (route && route.length > 1) {
+      ctx.strokeStyle = '#00c853'; ctx.lineWidth = 6 / zoom * 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath(); route.forEach(([x, z], i) => { const [X, Y] = P(x, z); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
+    }
+    for (const m of this._markers(this.g.shift)) {
+      const [X, Y] = P(m.x, m.z);
+      ctx.fillStyle = m.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 / zoom;
+      ctx.beginPath(); ctx.arc(X, Y, m.r * 2 / zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    // edge indicator for nav target
+    const sh = this.g.shift;
+    if (sh && sh.nav) {
+      const t = sh.targetOf(sh.nav);
+      const dx = t.x - bike.x, dz = t.z - bike.z;
+      const dist = Math.hypot(dx, dz);
+      const px = dist * zoom * s;
+      if (px > R - 12) {
+        const a = Math.atan2(dz, dx) + Math.PI + bike.heading;
+        const ex = R + Math.cos(a) * (R - 14), ey = R + Math.sin(a) * (R - 14);
+        ctx.fillStyle = sh.nav.state === 'toPickup' ? '#00e676' : '#ff9100';
+        ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // player arrow
+    ctx.fillStyle = '#00b14f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(R, R - 14); ctx.lineTo(R + 10, R + 10); ctx.lineTo(R, R + 5); ctx.lineTo(R - 10, R + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+
+  bigmap(bike, route) {
+    const cv = $('bigmap'), mm = this.g.world.minimap;
+    const W = Math.min(innerWidth, innerHeight * mm.canvas.width / mm.canvas.height);
+    cv.width = mm.canvas.width; cv.height = mm.canvas.height;
+    cv.style.width = W + 'px';
+    const ctx = cv.getContext('2d'), s = mm.scale;
+    ctx.drawImage(mm.canvas, 0, 0);
+    const P = (x, z) => [(x - mm.x0) * s, (z - mm.z0) * s];
+    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    for (const sg of this.g.world.sights) { const [X, Y] = P(sg.x, sg.z); ctx.fillStyle = '#7a1010'; ctx.fillText(sg.label, X, Y - 6); ctx.fillRect(X - 2, Y - 2, 4, 4); }
+    if (route && route.length > 1) {
+      ctx.strokeStyle = '#00c853'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+      ctx.beginPath(); route.forEach(([x, z], i) => { const [X, Y] = P(x, z); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
+    }
+    for (const m of this._markers(this.g.shift)) {
+      const [X, Y] = P(m.x, m.z);
+      ctx.fillStyle = m.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X, Y, m.r * 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    const [X, Y] = P(bike.x, bike.z);
+    ctx.fillStyle = '#00b14f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(X, Y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  summary(r, gameOver) {
+    const row = (k, v, cls = '') => `<tr class="${cls}"><td>${k}</td><td class="${v < 0 ? 'neg' : ''}">${typeof v === 'number' ? rm(v) : v}</td></tr>`;
+    $('sumTitle').textContent = gameOver ? `Day ${r.day} – Bankrupt! 💸` : `Day ${r.day} complete 🌇`;
+    $('sumBody').innerHTML = `<div class="sumcols"><table>
+      ${row('Deliveries', `${r.delivered} (${r.late} late, ${r.failed} failed)`)}
+      ${row('Distance ridden', r.km.toFixed(1) + ' km')}
+      ${row('Delivery fees', r.fees)}
+      ${row('Tips', r.tips)}
+      ${row('Food bought (cash orders)', -r.food)}
+      ${row('Food paid back by customers', r.reimb)}
+      ${r.unfinishedCash ? row('Undelivered food (you ate it)', -r.unfinishedCash) : ''}
+      ${row('Rating', r.rating.toFixed(2) + ' ★')}
+    </table><table>
+      ${row(`Fuel (${r.fuelL.toFixed(1)} L)`, -r.fuelRM)}
+      ${r.tow ? row('Tow truck', -r.tow) : ''}
+      ${r.penalty ? row('Refund penalties', -r.penalty) : ''}
+      ${row('Cash in pocket', r.cashOnHand)}
+      ${row('App payout (cashless)', r.payout)}
+      ${row('Rent + bike loan + makan', -r.expenses)}
+      ${row(`Bike repair (${r.crashes} crashes)`, -r.repair)}
+      ${row('Savings carried over', r.after, 'total')}
+      ${row("Today's profit", r.profit)}
+    </table></div>`;
+    $('btnNext').textContent = gameOver ? 'Start over' : `Day ${r.day + 1} ▶`;
+  }
+}

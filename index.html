@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#00b14f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" />
+  <title>GrabLah Food: Melaka Rush</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="c"></canvas>
+
+    <div id="hud" class="hidden">
+      <div id="topbar">
+        <div class="stat" id="sClock"><span class="lbl">SHIFT</span><b id="vClock">11:00</b><small id="vLeft">6:00</small></div>
+        <div class="stat"><span class="lbl">CASH</span><b id="vCash">RM0</b></div>
+        <div class="stat"><span class="lbl">APP</span><b id="vApp">RM0</b></div>
+        <div class="stat bar"><span class="lbl">⛽ <i id="vFuelL">0.0L</i></span><div class="meter"><div id="mFuel"></div></div></div>
+        <div class="stat bar"><span class="lbl">🔧 BIKE</span><div class="meter"><div id="mHp"></div></div></div>
+        <div class="stat"><span class="lbl">RATING</span><b id="vRate">5.0★</b></div>
+        <div id="surge" class="hidden">⚡SURGE</div>
+        <button id="btnPause" class="icon">❚❚</button>
+      </div>
+      <div id="street"></div>
+      <canvas id="mini" width="300" height="300"></canvas>
+
+      <div id="phone">
+        <div id="phoneHead"><span>📱 GrabLah Rider</span><button id="phoneToggle">–</button></div>
+        <div id="phoneBody">
+          <div id="orders"></div>
+          <div id="offers"></div>
+        </div>
+      </div>
+
+      <div id="toasts"></div>
+      <div id="pickupBar" class="hidden"><div></div><span>Collecting order…</span></div>
+      <div id="action" class="hidden"></div>
+      <div id="speedo"><b id="vSpeed">0</b><span>km/h</span></div>
+
+      <div id="joy"><div id="joyKnob"></div><span class="hint">◀ STEER ▶</span></div>
+      <div id="btns">
+        <button data-btn="boost" class="b boost">PECUT<br><small>boost</small></button>
+        <button data-btn="horn" class="b horn">📯</button>
+        <button data-btn="brake" class="b brake">BRAKE<br><small>/ reverse</small></button>
+        <button data-btn="gas" class="b gas">GAS</button>
+      </div>
+    </div>
+
+    <!-- screens -->
+    <div id="scrLoading" class="screen">
+      <div class="logo"><span class="g">GrabLah</span> Food</div>
+      <div class="sub">Melaka Rush</div>
+      <div class="progress"><div id="loadBar"></div></div>
+      <div id="loadMsg">Loading Melaka…</div>
+    </div>
+
+    <div id="scrTitle" class="screen hidden">
+      <div class="logo"><span class="g">GrabLah</span> Food</div>
+      <div class="sub">Melaka Rush 🛵</div>
+      <div id="titleInfo" class="card"></div>
+      <div class="row">
+        <button id="btnStart" class="big">▶ START SHIFT</button>
+        <button id="btnHow">How to play</button>
+        <button id="btnNew" class="ghost">New game</button>
+      </div>
+      <div class="credit">Map data © OpenStreetMap contributors (ODbL). Fan-made parody – not affiliated with Grab.</div>
+    </div>
+
+    <div id="scrHow" class="screen hidden">
+      <div class="card how">
+        <h2>How to ride 🛵</h2>
+        <ul>
+          <li><b>Accept orders</b> on your 📱 phone. Ride to the 🟢 restaurant, <b>slow down</b> inside the beam to collect.</li>
+          <li>Deliver to the 🟠 customer beam before the timer runs out. Follow the green GPS line &amp; arrow.</li>
+          <li><b>CASH orders</b>: you pay the restaurant from your own cash, the customer pays you back + fee. No cash = can't take them!</li>
+          <li><b>Cashless orders</b>: fee goes to your app wallet, paid out only at the end of the shift.</li>
+          <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Stop at a ⛽ station to refill. Run dry = push or pay RM15 tow.</li>
+          <li><b>Crashes</b> damage the bike (repair bill at end of day) and the food. Drinks spill easily! Ruined food = no pay.</li>
+          <li>At the end of the day you pay rent, bike loan &amp; makan. Don't go into debt!</li>
+          <li>Controls: left pad = steer · GAS · BRAKE (hold to reverse) · PECUT = boost (burns fuel). Keyboard: arrows/WASD, Shift, Space, H.</li>
+        </ul>
+        <button id="btnHowBack" class="big">OK, jom!</button>
+      </div>
+    </div>
+
+    <div id="scrPause" class="screen hidden">
+      <div class="card">
+        <h2>Paused</h2>
+        <div class="col">
+          <button id="btnResume" class="big">Resume</button>
+          <button id="btnQuality">Graphics: High</button>
+          <button id="btnTilt">Tilt steering: Off</button>
+          <button id="btnSound">Sound: On</button>
+          <button id="btnQuit" class="ghost">End shift now</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="scrSummary" class="screen hidden">
+      <div class="card summary">
+        <h2 id="sumTitle">End of Day</h2>
+        <div id="sumBody"></div>
+        <button id="btnNext" class="big">Next day ▶</button>
+      </div>
+    </div>
+
+    <div id="scrMap" class="screen hidden">
+      <canvas id="bigmap"></canvas>
+      <div class="maphint">Tap anywhere to close</div>
+    </div>
+
+    <div id="rotate" class="screen"><div>🔄 Please rotate your phone to landscape</div></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

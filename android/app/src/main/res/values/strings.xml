@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Melaka Rush</string>
+    <string name="title_activity_main">Melaka Rush</string>
+    <string name="package_name">my.melaka.grablahfood</string>
+    <string name="custom_url_scheme">my.melaka.grablahfood</string>
+</resources>

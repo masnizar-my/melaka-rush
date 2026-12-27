@@ -1,0 +1,94 @@
+// On-screen controller (multi-touch) + keyboard + optional tilt steering.
+export class Input {
+  constructor(onHorn) {
+    this.steer = 0; this.throttle = 0; this.brake = 0; this.boost = false;
+    this.keys = new Set();
+    this.btn = { gas: false, brake: false, boost: false };
+    this.joy = 0;
+    this.tilt = false; this.tiltSteer = 0;
+    this.onHorn = onHorn;
+    this.autoGas = false;
+    this._setupKeys();
+    this._setupJoystick();
+    this._setupButtons();
+    this._setupTilt();
+  }
+
+  _setupKeys() {
+    addEventListener('keydown', (e) => {
+      this.keys.add(e.code);
+      if (e.code === 'KeyH') this.onHorn && this.onHorn();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+  }
+
+  _setupJoystick() {
+    const pad = document.getElementById('joy'), knob = document.getElementById('joyKnob');
+    let id = null, cx = 0;
+    const R = () => pad.clientWidth / 2 - 10;
+    const move = (e) => {
+      const dx = Math.max(-R(), Math.min(R(), e.clientX - cx));
+      this.joy = dx / R();
+      knob.style.transform = `translate(${dx}px, 0)`;
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      id = e.pointerId; pad.setPointerCapture(id);
+      const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; move(e);
+    });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const end = (e) => { if (e.pointerId !== id) return; id = null; this.joy = 0; knob.style.transform = 'translate(0,0)'; };
+    pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  }
+
+  _setupButtons() {
+    document.querySelectorAll('[data-btn]').forEach((el) => {
+      const name = el.dataset.btn;
+      const on = (e) => {
+        e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('down');
+        if (name === 'horn') this.onHorn && this.onHorn(); else this.btn[name] = true;
+        if (navigator.vibrate && name !== 'gas') navigator.vibrate(8);
+      };
+      const off = (e) => { e.preventDefault(); el.classList.remove('down'); if (name !== 'horn') this.btn[name] = false; };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off);
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+  }
+
+  _setupTilt() {
+    addEventListener('deviceorientation', (e) => {
+      if (e.beta == null) return;
+      const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      let s = 0;
+      if (ang === 90) s = e.beta / 22; else if (ang === 270 || ang === -90) s = -e.beta / 22; else s = e.gamma / 22;
+      this.tiltSteer = Math.max(-1, Math.min(1, s));
+    });
+  }
+
+  async enableTilt(on) {
+    this.tilt = on;
+    if (on && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+      try { await DeviceOrientationEvent.requestPermission(); } catch { /* ignore */ }
+    }
+  }
+
+  poll() {
+    const k = this.keys;
+    let steer = 0;
+    if (k.has('ArrowLeft') || k.has('KeyA')) steer -= 1;
+    if (k.has('ArrowRight') || k.has('KeyD')) steer += 1;
+    if (Math.abs(this.joy) > 0.05) steer = this.joy;
+    if (this.tilt && Math.abs(this.tiltSteer) > 0.06 && !Math.abs(this.joy)) steer = this.tiltSteer;
+    // smooth digital steering a little
+    this.steer += (steer - this.steer) * 0.35;
+    if (Math.abs(this.steer) < 0.01) this.steer = 0;
+    const gasKey = k.has('ArrowUp') || k.has('KeyW');
+    this.throttle = (gasKey || this.btn.gas || this.autoGas) ? 1 : 0;
+    this.brake = (k.has('ArrowDown') || k.has('KeyS') || k.has('Space') || this.btn.brake) ? 1 : 0;
+    if (this.brake) this.throttle = 0;
+    this.boost = k.has('ShiftLeft') || k.has('ShiftRight') || this.btn.boost;
+    return this;
+  }
+}

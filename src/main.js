@@ -1,0 +1,394 @@
+import * as THREE from 'three';
+import { CFG } from './config.js';
+import { RoadGraph, segDist2 } from './graph.js';
+import { World, makeTextSprite } from './world.js';
+import { Bike } from './bike.js';
+import { Traffic } from './traffic.js';
+import { Sfx } from './audio.js';
+import { Input } from './input.js';
+import { Shift, rm } from './economy.js';
+import { UI } from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const SAVE_KEY = 'grablah-melaka-save-v1';
+const SETTINGS_KEY = 'grablah-melaka-settings-v1';
+
+const defaultSave = () => ({ day: 1, cash: CFG.START_CASH, fuel: CFG.START_FUEL, rating: 0, ratingN: 0, best: 0 });
+const loadSave = () => { try { return { ...defaultSave(), ...JSON.parse(localStorage.getItem(SAVE_KEY)) }; } catch { return defaultSave(); } };
+const writeSave = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true }; } })();
+const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+const isTouch = matchMedia('(pointer: coarse)').matches;
+if (!localStorage.getItem(SETTINGS_KEY) && isTouch) settings.quality = 'low';
+
+function show(id) { document.querySelectorAll('.screen').forEach(s => { if (s.id !== 'rotate') s.classList.add('hidden'); }); if (id) $(id).classList.remove('hidden'); }
+
+// ---------------- renderer ----------------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const SKY = 0x9fd3f0;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 90, 440);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
+scene.add(new THREE.HemisphereLight(0xdff3ff, 0x7a6a50, 1.6));
+const sun = new THREE.DirectionalLight(0xfff2d6, 1.8); sun.position.set(-0.5, 1, 0.35); scene.add(sun);
+
+function applyQuality() {
+  const q = CFG.QUALITY[settings.quality];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
+  scene.fog.far = q.fog; camera.far = q.fog + 40; camera.updateProjectionMatrix();
+  $('btnQuality').textContent = `Graphics: ${settings.quality === 'high' ? 'High' : 'Low (faster)'}`;
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+// ---------------- loading ----------------
+async function fetchWithProgress(url, onP) {
+  const res = await fetch(url);
+  const total = +res.headers.get('content-length') || 1400000;
+  if (!res.body || !res.body.getReader) return res.json();
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onP(Math.min(1, got / total)); }
+  const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+const setLoad = (f, msg) => { $('loadBar').style.width = (f * 100) + '%'; if (msg) $('loadMsg').textContent = msg; };
+const tick = () => new Promise(r => setTimeout(r, 16));
+
+// ---------------- game ----------------
+const game = {
+  state: 'loading', shift: null, route: null, routeT: 0, shake: 0,
+  toast: (m, k) => game.ui && game.ui.toast(m, k),
+  onOffer: () => { if (navigator.vibrate) navigator.vibrate(30); game.sfx._tone(1046, 0.08, 'sine', 0.12); },
+  onNav: () => { game.routeDirty = true; game.markersDirty = true; },
+  openMap: () => { if (game.state !== 'play') return; game.state = 'map'; show('scrMap'); game.ui.bigmap(game.bike, game.routePts); },
+};
+
+async function boot() {
+  resize(); applyQuality();
+  setLoad(0.02, 'Downloading Melaka map (OpenStreetMap)…');
+  const data = await fetchWithProgress('data/melaka.json', (f) => setLoad(0.05 + f * 0.55));
+  game.data = data;
+  setLoad(0.62, 'Building road network…'); await tick();
+  game.graph = new RoadGraph(data);
+  setLoad(0.7, 'Building shophouses & streets…'); await tick();
+  game.world = new World(data, scene, game.graph);
+  setLoad(0.9, 'Starting engine…'); await tick();
+  game.bike = new Bike(scene, game.world);
+  game.traffic = new Traffic(scene, game.graph);
+  game.sfx = new Sfx(); game.sfx.setMuted(!settings.sound);
+  game.input = new Input(() => { game.sfx.horn(); });
+  game.input.enableTilt(settings.tilt);
+  game.ui = new UI(game);
+  buildMarkers();
+  placeAtSpawn();
+  setLoad(1, 'Siap!');
+  renderer.compile(scene, camera);
+  titleScreen();
+  requestAnimationFrame(loop);
+}
+
+function placeAtSpawn() {
+  const g = game.graph, s = game.data.spawn;
+  const a = g.adj[s]; const nb = a.length ? a[0] : s;
+  const h = Math.atan2(g.x[nb] - g.x[s], g.z[nb] - g.z[s]);
+  game.bike.place(g.x[s], g.z[s], h);
+  game.traffic.reset(game.bike.x, game.bike.z);
+  snapCamera();
+}
+
+// ---------------- markers, route, arrow ----------------
+const markerGroup = new THREE.Group(); scene.add(markerGroup);
+let arrow, routeMesh;
+function beam(color, h = 40, r = 4) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20, 1, true).translate(0, h / 2, 0),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  g.add(m);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.75, r, 28).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.y = 0.1; ring.renderOrder = -11; g.add(ring);
+  return g;
+}
+function buildMarkers() {
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.9).translate(0, 0, -0.1), new THREE.MeshBasicMaterial({ color: 0x00e676 }));
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.75, 4).rotateX(Math.PI / 2).translate(0, 0, 0.7), shaft.material);
+  arrow = new THREE.Group(); arrow.add(shaft, head); arrow.scale.setScalar(1.25); scene.add(arrow);
+  routeMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x00e676, transparent: true, opacity: 0.65, depthWrite: false }));
+  routeMesh.renderOrder = -13; routeMesh.frustumCulled = false; scene.add(routeMesh);
+}
+function refreshMarkers() {
+  game.markersDirty = false;
+  markerGroup.clear();
+  const sh = game.shift; if (!sh) return;
+  for (const o of sh.active) {
+    const t = sh.targetOf(o);
+    const b = beam(o.state === 'toPickup' ? 0x00e676 : 0xff9100, 45, CFG.PICKUP_RADIUS * 0.75);
+    b.position.set(t.x, 0, t.z);
+    const label = makeTextSprite(o.state === 'toPickup' ? `🍽️ ${o.eat.n}` : `🏠 ${o.customer}`, { bg: o.state === 'toPickup' ? 'rgba(0,120,60,.85)' : 'rgba(190,90,0,.85)', scale: 1.4 });
+    label.position.y = 10; b.add(label);
+    b.userData.o = o;
+    markerGroup.add(b);
+  }
+  for (const o of sh.offers) {
+    const b = beam(0xffffff, 18, 2.2); b.position.set(o.eat.x, 0, o.eat.z); b.children[0].material.opacity = 0.18;
+    markerGroup.add(b);
+  }
+}
+
+function recomputeRoute() {
+  game.routeDirty = false;
+  const sh = game.shift, g = game.graph, bike = game.bike;
+  if (!sh || !sh.nav) { game.routePts = null; routeMesh.visible = false; return; }
+  const t = sh.targetOf(sh.nav);
+  const s = g.nearest(bike.x, bike.z);
+  const path = g.route(s, t.node);
+  if (!path) { game.routePts = [[bike.x, bike.z], [t.x, t.z]]; }
+  else game.routePts = [[bike.x, bike.z], ...path.map(i => [g.x[i], g.z[i]])];
+  buildRouteMesh();
+}
+function buildRouteMesh() {
+  const pts = game.routePts; if (!pts || pts.length < 2) { routeMesh.visible = false; return; }
+  const pos = [], idx = []; const hw = 1.1;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, z] = pts[i];
+    const [px, pz] = pts[Math.max(0, i - 1)], [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = nx - px, dz = nz - pz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+    pos.push(x - dz * hw, 0, z + dx * hw, x + dz * hw, 0, z - dx * hw);
+    if (i) { const a = 2 * (i - 1); idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
+  routeMesh.geometry.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+  routeMesh.geometry = geo; routeMesh.visible = true;
+}
+function maintainRoute(dt) {
+  const pts = game.routePts; const bike = game.bike;
+  if (game.routeDirty) { recomputeRoute(); return; }
+  if (!pts) return;
+  game.routeT -= dt;
+  if (game.routeT > 0) return;
+  game.routeT = 0.5;
+  // trim passed points & detect off-route
+  let best = Infinity, bi = 0;
+  for (let i = 1; i < Math.min(pts.length, 25); i++) {
+    const d = segDist2(bike.x, bike.z, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+    if (d < best) { best = d; bi = i; }
+  }
+  if (best > 22 * 22) { recomputeRoute(); return; }
+  if (bi > 1) pts.splice(1, bi - 1);
+  pts[0] = [bike.x, bike.z];
+  buildRouteMesh();
+}
+function lookahead(dist) {
+  const pts = game.routePts; if (!pts || pts.length < 2) return null;
+  let rem = dist;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L >= rem) return [ax + (bx - ax) * rem / L, az + (bz - az) * rem / L];
+    rem -= L;
+  }
+  return pts[pts.length - 1];
+}
+
+// ---------------- camera ----------------
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let camYaw = 0;
+function snapCamera() { camYaw = game.bike.heading; updateCamera(1, true); }
+function updateCamera(dt, snap = false) {
+  const b = game.bike;
+  let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : 4.5)));
+  const sp = Math.abs(b.speed);
+  const back = 6.4 + sp * 0.08, up = 3.0 + sp * 0.05;
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+  const tx = b.x - fx * back, tz = b.z - fz * back;
+  const k = snap ? 1 : 1 - Math.exp(-dt * 8);
+  camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (up - camPos.y) * k;
+  camLook.set(b.x + fx * 5, 1.3, b.z + fz * 5);
+  camera.position.copy(camPos);
+  if (game.shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * game.shake; camera.position.y += (Math.random() - 0.5) * game.shake;
+    game.shake = Math.max(0, game.shake - dt * 3);
+  }
+  if (!b.onRoad && sp > 3) camera.position.y += Math.sin(performance.now() * 0.03) * 0.05;
+  camera.lookAt(camLook);
+  const fov = 62 + Math.min(18, sp * 0.55);
+  if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+}
+
+// ---------------- screens ----------------
+function titleScreen() {
+  game.state = 'title';
+  $('hud').classList.add('hidden');
+  const s = loadSave();
+  const exp = CFG.DAILY_EXPENSES_BASE + CFG.DAILY_EXPENSES_STEP * (s.day - 1);
+  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Fuel <b>${s.fuel.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
+    <div>Today's bills at 3pm: <b>${rm(exp)}</b> (rent share, bike loan, makan) + bike repairs</div>
+    <div style="opacity:.75">Lunch shift 11:00 – 15:00 in Bandar Melaka · Surge 12:00 – 13:30${s.best ? ` · Best savings ${rm(s.best)}` : ''}</div>`;
+  show('scrTitle');
+}
+
+function startShift() {
+  game.sfx.unlock();
+  goFullscreen();
+  const s = loadSave();
+  game.save = s;
+  game.shift = new Shift(game, s);
+  game.routePts = null; routeMesh.visible = false;
+  placeAtSpawn();
+  refreshMarkers();
+  game.ui._lastPhone = '';
+  $('hud').classList.remove('hidden');
+  show(null);
+  game.state = 'play';
+  game.toast(`Day ${s.day}: Selamat pagi! Accept orders on your phone 📱`, 'info');
+}
+
+function endShift() {
+  const sh = game.shift;
+  const r = sh.summary();
+  const s = game.save;
+  const bankrupt = r.after < 0;
+  game.state = 'summary';
+  game.sfx.engine(0, 0, false);
+  game.ui.summary(r, bankrupt);
+  if (bankrupt) {
+    const best = Math.max(s.best || 0, r.cashOnHand + r.payout);
+    writeSave({ ...defaultSave(), best });
+  } else {
+    writeSave({ day: s.day + 1, cash: r.after, fuel: sh.fuel, rating: sh.rating, ratingN: sh.ratingN, best: Math.max(s.best || 0, r.after) });
+  }
+  show('scrSummary');
+}
+
+function goFullscreen() {
+  const el = document.documentElement;
+  if (isTouch && !document.fullscreenElement && el.requestFullscreen) {
+    el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+  }
+}
+
+$('btnStart').onclick = startShift;
+$('btnHow').onclick = () => show('scrHow');
+$('btnHowBack').onclick = () => titleScreen();
+$('btnNew').onclick = () => { if (confirm('Start a new career? Your savings will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
+$('btnNext').onclick = () => titleScreen();
+$('btnPause').onclick = () => { if (game.state === 'play') { game.state = 'pause'; show('scrPause'); game.sfx.engine(0, 0, false); } };
+$('btnResume').onclick = () => { game.state = 'play'; show(null); };
+$('btnQuit').onclick = () => { show(null); endShift(); };
+$('btnQuality').onclick = () => { settings.quality = settings.quality === 'high' ? 'low' : 'high'; saveSettings(); applyQuality(); };
+$('btnTilt').onclick = () => { settings.tilt = !settings.tilt; saveSettings(); game.input.enableTilt(settings.tilt); $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`; };
+$('btnSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); game.sfx.setMuted(!settings.sound); $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`; };
+$('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`;
+$('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
+$('scrMap').addEventListener('click', () => { if (game.state === 'map') { game.state = 'play'; show(null); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'play') $('btnPause').onclick(); });
+$('action').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const sh = game.shift; if (!sh) return;
+  if (b.dataset.fuel) {
+    const amt = b.dataset.fuel === 'full' ? 999 : +b.dataset.fuel;
+    const l = sh.buyFuel(amt);
+    if (l > 0) { game.sfx.fuel(); game.toast(`⛽ +${l.toFixed(2)} L for ${rm(l * CFG.FUEL_PRICE)}`, 'info'); }
+    else game.toast(sh.fuel >= CFG.TANK - 0.01 ? 'Tank already full' : 'No cash for fuel!', 'warn');
+  }
+  if (b.dataset.tow) {
+    const st = nearestStation();
+    sh.tow();
+    game.bike.place(st.x + 3, st.z + 3, game.bike.heading);
+    snapCamera(); game.routeDirty = true;
+    game.toast(`🚚 Towed to ${st.name}. -${rm(CFG.TOW_COST)}`, 'warn');
+  }
+  game.ui._act = '';
+});
+
+function nearestStation() {
+  let best = null, bd = Infinity;
+  for (const s of game.world.stations) { const d = Math.hypot(s.x - game.bike.x, s.z - game.bike.z); if (d < bd) { bd = d; best = s; } }
+  return { ...best, d: bd };
+}
+
+// ---------------- main loop ----------------
+let last = performance.now(), streetT = 0, miniT = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (game.state === 'play') step(dt);
+  else if (game.state === 'title' || game.state === 'summary') {
+    // idle orbit behind the bike on menus
+    camYaw += dt * 0.15; updateCamera(dt);
+  }
+  renderer.render(scene, camera);
+}
+
+function step(dt) {
+  const { bike, shift: sh, input, traffic, ui, sfx } = game;
+  input.poll();
+  bike.hpFactor = 0.65 + 0.35 * sh.hp / 100;
+  const travelled = bike.update(dt, input, sh.fuel > 0);
+  traffic.update(dt, bike);
+  const hit = traffic.collide(bike);
+  if (hit && hit.speed > 4) bike.events.push({ type: hit.speed > CFG.CRASH_SPEED ? 'crash' : 'bump', speed: hit.speed, car: true });
+  for (const ev of bike.events) {
+    if (ev.type === 'crash') {
+      const r = sh.crash(ev.speed);
+      sfx.crash(ev.speed / 8); game.shake = Math.min(1.2, ev.speed / 15);
+      if (navigator.vibrate) navigator.vibrate(120);
+      game.toast(`💥 Alamak! ${ev.car ? 'Hit a car' : 'Crashed'} – bike -${Math.round(r.dmg)}%${r.worst ? `, food -${Math.round(r.worst)}%` : ''}`, 'bad');
+    } else if (ev.type === 'bump') { sfx.crash(0.3); game.shake = 0.25; }
+  }
+  bike.events.length = 0;
+
+  sh.update(dt, travelled, input);
+  if (game.markersDirty) refreshMarkers();
+  maintainRoute(dt);
+
+  // arrow
+  const la = lookahead(16);
+  if (la && sh.nav) {
+    arrow.visible = true;
+    const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
+    arrow.position.set(bike.x + fx * 3.2, 2.9 + Math.sin(performance.now() * 0.005) * 0.08, bike.z + fz * 3.2);
+    arrow.rotation.y = Math.atan2(la[0] - arrow.position.x, la[1] - arrow.position.z);
+    arrow.children[0].material.color.setHex(sh.time > sh.nav.deadline ? 0xff5252 : sh.nav.state === 'toPickup' ? 0x00e676 : 0xff9100);
+  } else arrow.visible = false;
+  // spin marker rings / bob labels
+  for (const m of markerGroup.children) m.rotation.y += dt * 0.8;
+
+  // pickup progress bar
+  const waiting = sh.active.find(o => o.state === 'toPickup' && o.wait > 0);
+  ui.pickupBar(waiting ? waiting.wait / CFG.WAIT_AT_RESTAURANT : 0);
+  if (!waiting) {
+    const near = sh.active.find(o => o.dist < CFG.PICKUP_RADIUS * 1.6 && Math.abs(bike.speed) >= CFG.STOP_SPEED);
+    if (near && !game._slowHint) { game._slowHint = true; game.toast('🛑 Slow down to hand over the food!', 'warn'); setTimeout(() => game._slowHint = false, 3000); }
+  }
+
+  // contextual actions: refuel / tow
+  const st = nearestStation();
+  if (st.d < 16 && Math.abs(bike.speed) < 2.5) {
+    const full = Math.max(0, (CFG.TANK - sh.fuel) * CFG.FUEL_PRICE);
+    ui.action(`<span>⛽ ${st.name} · RON95 ${rm(CFG.FUEL_PRICE)}/L</span>
+      <button class="fuelbtn" data-fuel="5">RM5</button><button class="fuelbtn" data-fuel="10">RM10</button>
+      <button class="fuelbtn" data-fuel="full">Full ${rm(full)}</button>`);
+  } else if (sh.fuel <= 0) {
+    ui.action(`<span>⛽ Out of fuel! Nearest station ${Math.round(st.d)}m</span><button data-tow="1">🚚 Tow ${rm(CFG.TOW_COST)}</button>`);
+  } else ui.action('');
+
+  sfx.engine(bike.speed, input.throttle, sh.fuel > 0);
+  updateCamera(dt);
+  ui.hud(sh, bike, dt);
+  miniT -= dt; if (miniT <= 0) { miniT = 1 / 20; ui.minimap(bike, game.routePts); }
+  streetT -= dt; if (streetT <= 0) { streetT = 0.5; ui.street(game.graph.streetAt(bike.x, bike.z)); }
+
+  if (sh.over) endShift();
+}
+
+boot().catch((e) => { console.error(e); setLoad(1, 'Failed to load: ' + e.message); });
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});

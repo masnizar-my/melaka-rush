@@ -206,12 +206,12 @@ function updateCamera(dt, snap = false) {
   let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : 4.5)));
   const sp = Math.abs(b.speed);
-  const back = 4.4 + sp * 0.06, up = 2.1 + sp * 0.04;
+  const back = 3.0 + sp * 0.04, up = 1.5 + sp * 0.025;
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const tx = b.x - fx * back, tz = b.z - fz * back;
   const k = snap ? 1 : 1 - Math.exp(-dt * 8);
   camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (up - camPos.y) * k;
-  camLook.set(b.x + fx * 5, 1.1, b.z + fz * 5);
+  camLook.set(b.x + fx * 4, 0.95, b.z + fz * 4);
   camera.position.copy(camPos);
   if (game.shake > 0) {
     camera.position.x += (Math.random() - 0.5) * game.shake; camera.position.y += (Math.random() - 0.5) * game.shake;
@@ -219,7 +219,7 @@ function updateCamera(dt, snap = false) {
   }
   if (!b.onRoad && sp > 3) camera.position.y += Math.sin(performance.now() * 0.03) * 0.05;
   camera.lookAt(camLook);
-  const fov = 62 + Math.min(18, sp * 0.55);
+  const fov = 60 + Math.min(16, sp * 0.5);
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 }
 

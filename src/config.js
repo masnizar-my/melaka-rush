@@ -7,31 +7,31 @@ export const CFG = {
   SURGE_FROM: 12, SURGE_TO: 13.5, SURGE_MULT: 1.35,
 
   // ---- wallet ----
-  START_CASH: 30,
-  START_FUEL: 2.2,             // litres
-  DAILY_EXPENSES_BASE: 35,     // rent share + bike loan + own makan
-  DAILY_EXPENSES_STEP: 6,      // grows each day
-  TOW_COST: 15,
+  START_CASH: 60,
+  START_FUEL: 3.0,             // litres
+  DAILY_EXPENSES_BASE: 20,     // rent share + bike loan + own makan
+  DAILY_EXPENSES_STEP: 3,      // grows each day
+  TOW_COST: 10,
 
   // ---- fuel ----
   FUEL_PRICE: 1.99,            // RON95 (BUDI95) per litre
   TANK: 4.0,                   // litres (kapchai class)
-  FUEL_PER_M: 1 / 1500,        // litres per metre at cruise (game-scaled)
+  FUEL_PER_M: 1 / 6000,        // litres per metre at cruise (game-scaled)
   FUEL_IDLE: 0.0006,           // litres per second idling
-  BOOST_FUEL_MULT: 2.4,
+  BOOST_FUEL_MULT: 1.8,
 
   // ---- orders ----
   MAX_CARRY: 2,
   MAX_OFFERS: 3,
   OFFER_EVERY: [5, 9],         // seconds between new offers
   OFFER_TTL: 28,
-  BASE_FEE: 3.0,
-  FEE_PER_KM: 1.1,
-  CASH_ORDER_CHANCE: 0.45,
+  BASE_FEE: 4.0,
+  FEE_PER_KM: 1.6,
+  CASH_ORDER_CHANCE: 0.35,
   PICKUP_RADIUS: 9,
   STOP_SPEED: 4.5,             // m/s – must slow down to hand over food
   EXPECTED_SPEED: 10.5,        // m/s used to set deadlines
-  DEADLINE_SLACK: 25,          // seconds
+  DEADLINE_SLACK: 35,          // seconds
   WAIT_AT_RESTAURANT: 1.2,     // seconds to grab the bag
 
   // ---- bike ----

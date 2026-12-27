@@ -206,12 +206,12 @@ function updateCamera(dt, snap = false) {
   let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : 4.5)));
   const sp = Math.abs(b.speed);
-  const back = 6.4 + sp * 0.08, up = 3.0 + sp * 0.05;
+  const back = 5.2 + sp * 0.07, up = 2.5 + sp * 0.045;
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const tx = b.x - fx * back, tz = b.z - fz * back;
   const k = snap ? 1 : 1 - Math.exp(-dt * 8);
   camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (up - camPos.y) * k;
-  camLook.set(b.x + fx * 5, 1.3, b.z + fz * 5);
+  camLook.set(b.x + fx * 5, 1.1, b.z + fz * 5);
   camera.position.copy(camPos);
   if (game.shake > 0) {
     camera.position.x += (Math.random() - 0.5) * game.shake; camera.position.y += (Math.random() - 0.5) * game.shake;

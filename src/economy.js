@@ -244,7 +244,7 @@ export class Shift {
   // ---------- end of day ----------
   summary() {
     const unfinishedCash = this.active.filter(o => o.state === 'toDrop' && o.cash).reduce((a, o) => a + o.cost, 0);
-    const repair = r10((100 - this.hp) * 0.35);
+    const repair = r10((100 - this.hp) * 0.2);
     const payout = this.app;
     const before = this.cash + payout;
     const after = r10(before - this.expenses - repair);

@@ -21,7 +21,7 @@ export class Traffic {
       this.body.setColorAt(i, c);
       this.cars.push({ a: 0, b: 0, t: 0, len: 1, speed: 0, vmax: 8 + Math.random() * 6, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, alive: false });
     }
-    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(0.82, 0.82, 0.82);
     this._up = new THREE.Vector3(0, 1, 0);
   }
 
@@ -69,7 +69,7 @@ export class Traffic {
       }
       const ax2 = g.x[car.a], az2 = g.z[car.a], ex2 = g.x[car.b], ez2 = g.z[car.b];
       const ux = (ex2 - ax2) / car.len, uz = (ez2 - az2) / car.len;
-      const lane = 2.1; // keep left: left of heading = (uz, -ux)
+      const lane = 1.9; // keep left: left of heading = (uz, -ux)
       const nx = ax2 + ux * car.t + uz * lane, nz = az2 + uz * car.t - ux * lane;
       car.vx = (nx - car.x) / Math.max(dt, 1e-3); car.vz = (nz - car.z) / Math.max(dt, 1e-3);
       if (Math.hypot(car.vx, car.vz) > 40) { car.vx = ux * car.speed; car.vz = uz * car.speed; }
@@ -92,7 +92,7 @@ export class Traffic {
       if (dx * dx + dz * dz > 16) continue;
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       const lx = dx * c - dz * s, lz = dx * s + dz * c; // into car frame (x right, z fwd)
-      const hx = 0.9 + 0.45, hz = 2.1 + 0.6;
+      const hx = 0.75 + 0.4, hz = 1.75 + 0.5;
       if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
         const px = hx - Math.abs(lx), pz = hz - Math.abs(lz);
         let ox = 0, oz = 0;

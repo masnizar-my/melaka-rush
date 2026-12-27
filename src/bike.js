@@ -54,6 +54,7 @@ export class Bike {
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     sh.renderOrder = -12; sh.scale.set(0.6, 1, 1.3); sh.position.y = 0.02;
     this.group.add(sh);
+    this.lean.scale.setScalar(0.78);
     scene.add(this.group);
 
     this.x = 0; this.z = 0; this.heading = 0; this.speed = 0;

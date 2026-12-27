@@ -54,7 +54,7 @@ export class Bike {
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     sh.renderOrder = -12; sh.scale.set(0.6, 1, 1.3); sh.position.y = 0.02;
     this.group.add(sh);
-    this.lean.scale.setScalar(0.78);
+    this.lean.scale.setScalar(0.6);
     scene.add(this.group);
 
     this.x = 0; this.z = 0; this.heading = 0; this.speed = 0;
@@ -108,11 +108,11 @@ export class Bike {
     for (let s = 0; s < steps; s++) {
       const d = dist / steps;
       const nx = this.x + fx * d, nz = this.z + fz * d;
-      const probeX = nx + fx * Math.sign(d) * 0.8, probeZ = nz + fz * Math.sign(d) * 0.8;
+      const probeX = nx + fx * Math.sign(d) * 0.35, probeZ = nz + fz * Math.sign(d) * 0.35;
       if (!w.blocked(probeX, probeZ) && !w.blocked(nx, nz)) { this.x = nx; this.z = nz; travelled += Math.abs(d); continue; }
       // try sliding along an axis
-      const canX = !w.blocked(nx + Math.sign(fx * d) * 0.8, this.z) && !w.blocked(nx, this.z);
-      const canZ = !w.blocked(this.x, nz + Math.sign(fz * d) * 0.8) && !w.blocked(this.x, nz);
+      const canX = !w.blocked(nx + Math.sign(fx * d) * 0.35, this.z) && !w.blocked(nx, this.z);
+      const canZ = !w.blocked(this.x, nz + Math.sign(fz * d) * 0.35) && !w.blocked(this.x, nz);
       if (canX && Math.abs(fx) > 0.25) { this.x = nx; travelled += Math.abs(d * fx); this.speed *= 0.97; this._scrape(); continue; }
       if (canZ && Math.abs(fz) > 0.25) { this.z = nz; travelled += Math.abs(d * fz); this.speed *= 0.97; this._scrape(); continue; }
       // head-on impact

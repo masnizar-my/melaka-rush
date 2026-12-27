@@ -26,16 +26,19 @@ export class Input {
 
   _setupJoystick() {
     const pad = document.getElementById('joy'), knob = document.getElementById('joyKnob');
-    let id = null, cx = 0;
-    const R = () => pad.clientWidth / 2 - 10;
+    let id = null, cx = 0, cy = 0;
+    const R = () => pad.clientWidth / 2 - 32;
     const move = (e) => {
-      const dx = Math.max(-R(), Math.min(R(), e.clientX - cx));
-      this.joy = dx / R();
-      knob.style.transform = `translate(${dx}px, 0)`;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const L = Math.hypot(dx, dy), r = R();
+      if (L > r) { dx = dx / L * r; dy = dy / L * r; }
+      const sx = dx / r;
+      this.joy = Math.abs(sx) < 0.08 ? 0 : sx;   // small dead zone, circular pad
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
     };
     pad.addEventListener('pointerdown', (e) => {
       id = e.pointerId; pad.setPointerCapture(id);
-      const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; move(e);
+      const r = pad.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e);
     });
     pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
     const end = (e) => { if (e.pointerId !== id) return; id = null; this.joy = 0; knob.style.transform = 'translate(0,0)'; };

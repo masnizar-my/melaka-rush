@@ -206,7 +206,7 @@ function updateCamera(dt, snap = false) {
   let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : 4.5)));
   const sp = Math.abs(b.speed);
-  const back = 5.2 + sp * 0.07, up = 2.5 + sp * 0.045;
+  const back = 4.4 + sp * 0.06, up = 2.1 + sp * 0.04;
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const tx = b.x - fx * back, tz = b.z - fz * back;
   const k = snap ? 1 : 1 - Math.exp(-dt * 8);
@@ -335,7 +335,7 @@ function step(dt) {
   const travelled = bike.update(dt, input, sh.fuel > 0);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
-  if (hit && hit.speed > 4) bike.events.push({ type: hit.speed > CFG.CRASH_SPEED ? 'crash' : 'bump', speed: hit.speed, car: true });
+  if (hit && hit.speed > 6) bike.events.push({ type: hit.speed > CFG.CRASH_SPEED ? 'crash' : 'bump', speed: hit.speed, car: true });
   for (const ev of bike.events) {
     if (ev.type === 'crash') {
       const r = sh.crash(ev.speed);

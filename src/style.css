@@ -63,9 +63,9 @@ button.ghost { background: transparent; }
 #speedo b { font-size: 26px; display: block; } #speedo span { font-size: 10px; opacity: .8; }
 
 /* ---------- controller ---------- */
-#joy { position: absolute; left: calc(18px + var(--safe-l)); bottom: 18px; width: 190px; height: 96px; border-radius: 48px; background: #0006; border: 2px solid #fff4; touch-action: none; }
-#joyKnob { position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9cdcb5); box-shadow: 0 2px 8px #0008; }
-#joy .hint { position: absolute; bottom: -16px; width: 100%; text-align: center; font-size: 9px; opacity: .6; }
+#joy { position: absolute; left: calc(22px + var(--safe-l)); bottom: 16px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, #0004 55%, #0008 100%); border: 3px solid #fff5; touch-action: none; }
+#joyKnob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9cdcb5); box-shadow: 0 2px 8px #0008; }
+#joy .hint { position: absolute; bottom: 8px; width: 100%; text-align: center; font-size: 9px; opacity: .6; }
 #btns { position: absolute; right: calc(14px + var(--safe-r)); bottom: 14px; width: 210px; height: 170px; touch-action: none; }
 .b { position: absolute; border-radius: 50%; font-weight: 900; padding: 0; line-height: 1; border: 3px solid #fff5; touch-action: none; }
 .b small { font-size: 9px; font-weight: 600; opacity: .8; }
@@ -106,8 +106,8 @@ button.ghost { background: transparent; }
 @media (max-height: 420px) {
   #phone { width: 200px; }
   #mini { width: 104px; height: 104px; }
-  #joy { width: 170px; height: 86px; }
-  #joyKnob { width: 62px; height: 62px; margin: -31px 0 0 -31px; }
+  #joy { width: 136px; height: 136px; }
+  #joyKnob { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
   #btns { transform: scale(.9); transform-origin: right bottom; }
   .stat { min-width: 54px; padding: 2px 7px; } .stat b { font-size: 13px; } .stat.bar { min-width: 70px; }
 }

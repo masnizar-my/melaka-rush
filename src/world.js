@@ -241,7 +241,7 @@ export class World {
     const d = this.data;
     const roadsPass = (color, shrink) => {
       g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
-      for (const r of d.roads) { g.lineWidth = Math.max(1, (r.w - shrink) / C); path(r.p); g.stroke(); }
+      for (const r of d.roads) { g.lineWidth = Math.max(1, (r.w - shrink + 3.5) / C); path(r.p); g.stroke(); }
     };
     // pass 1: blocked mask
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);

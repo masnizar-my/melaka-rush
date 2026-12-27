@@ -39,7 +39,7 @@ export const CFG = {
   BOOST_SPEED: 30,
   OFFROAD_SPEED: 12,
   ACCEL: 9, BOOST_ACCEL: 15, BRAKE: 20, REVERSE_SPEED: 4,
-  CRASH_SPEED: 7,
+  CRASH_SPEED: 10,
 
   // ---- world ----
   GRID_CELL: 2,                // collision grid metres per cell

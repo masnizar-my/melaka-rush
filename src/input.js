@@ -85,7 +85,7 @@ export class Input {
     if (Math.abs(this.joy) > 0.05) steer = this.joy;
     if (this.tilt && Math.abs(this.tiltSteer) > 0.06 && !Math.abs(this.joy)) steer = this.tiltSteer;
     // smooth digital steering a little
-    this.steer += (steer - this.steer) * 0.35;
+    this.steer += (steer - this.steer) * (Math.abs(this.joy) > 0.05 ? 0.18 : 0.12);
     if (Math.abs(this.steer) < 0.01) this.steer = 0;
     const gasKey = k.has('ArrowUp') || k.has('KeyW');
     this.throttle = (gasKey || this.btn.gas || this.autoGas) ? 1 : 0;

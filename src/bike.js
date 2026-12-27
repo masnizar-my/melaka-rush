@@ -96,8 +96,9 @@ export class Bike {
 
     // steering – sharper at low speed, stable at high speed
     const sp = Math.abs(this.speed);
-    const turn = sp < 0.3 ? 0 : (2.6 * Math.min(1, sp / 6)) / (1 + sp * 0.035);
-    this.heading -= input.steer * turn * dt * Math.sign(this.speed || 1);
+    const turn = sp < 0.3 ? 0 : (1.7 * Math.min(1, sp / 6)) / (1 + sp * 0.06);
+    const curved = Math.sign(input.steer) * Math.pow(Math.abs(input.steer), 1.6); // gentle near centre
+    this.heading -= curved * turn * dt * Math.sign(this.speed || 1);
     this.steerVis += (input.steer * Math.min(1, sp / 10) - this.steerVis) * Math.min(1, dt * 6);
 
     // integrate with substeps + grid collision

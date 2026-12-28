@@ -16,10 +16,17 @@ const SETTINGS_KEY = 'grablah-melaka-settings-v1';
 const defaultSave = () => ({ day: 1, cash: CFG.START_CASH, fuel: CFG.START_FUEL, rating: 0, ratingN: 0, best: 0 });
 const loadSave = () => { try { return { ...defaultSave(), ...JSON.parse(localStorage.getItem(SAVE_KEY)) }; } catch { return defaultSave(); } };
 const writeSave = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify(s));
-const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true }; } })();
+const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic' }; } })();
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (!localStorage.getItem(SETTINGS_KEY) && isTouch) settings.quality = 'low';
+const CAM_MODES = [
+  { id: 'dynamic', label: 'Dynamic', short: 'DYN' },
+  { id: 'near', label: 'Near', short: 'NEAR' },
+  { id: 'far', label: 'Far', short: 'FAR' },
+  { id: 'first', label: '1st Person', short: '1ST' },
+];
+if (!CAM_MODES.some(m => m.id === settings.camera)) settings.camera = 'dynamic';
 
 function show(id) { document.querySelectorAll('.screen').forEach(s => { if (s.id !== 'rotate') s.classList.add('hidden'); }); if (id) $(id).classList.remove('hidden'); }
 
@@ -31,7 +38,7 @@ const scene = new THREE.Scene();
 const SKY = 0x9fd3f0;
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 90, 440);
-const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 600);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.12, 600);
 scene.add(new THREE.HemisphereLight(0xdff3ff, 0x7a6a50, 1.6));
 const sun = new THREE.DirectionalLight(0xfff2d6, 1.8); sun.position.set(-0.5, 1, 0.35); scene.add(sun);
 
@@ -207,28 +214,114 @@ function lookahead(dist) {
 
 // ---------------- camera ----------------
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camYaw = 0;
-function snapCamera() { camYaw = game.bike.heading; updateCamera(1, true); }
+let camYaw = 0, camSide = 0;
+
+function applyCameraUI() {
+  const m = CAM_MODES.find(x => x.id === settings.camera) || CAM_MODES[0];
+  $('vCam').textContent = m.short;
+  $('btnCamPause').textContent = `Camera: ${m.label}`;
+}
+
+function cycleCamera(announce = true) {
+  const idx = CAM_MODES.findIndex(x => x.id === settings.camera);
+  const next = CAM_MODES[(idx + 1) % CAM_MODES.length];
+  settings.camera = next.id;
+  saveSettings();
+  applyCameraUI();
+  snapCamera();
+  if (announce && game.ui && game.state === 'play') game.toast(`🎥 Camera: ${next.label}`, 'info');
+}
+
+function snapCamera() { camYaw = game.bike.heading; camSide = 0; updateCamera(1, true); }
+
 function updateCamera(dt, snap = false) {
   const b = game.bike;
-  let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : 4.5)));
+  const inMenu = game.state === 'title' || game.state === 'summary' || game.state === 'loading';
+  const mode = inMenu ? 'near' : settings.camera;
   const sp = Math.abs(b.speed);
-  const back = 3.0 + sp * 0.04, up = 1.5 + sp * 0.025;
+
+  if (mode === 'first') {
+    b.setFirstPerson(true);
+    const bfx = Math.sin(b.heading), bfz = Math.cos(b.heading);
+    const brx = -bfz, brz = bfx; // screen-right unit vector
+    const leanA = b.steerVis * 0.45;
+    const eyeH = 1.00;
+    const eyeX = b.x - bfx * 0.05 + brx * Math.sin(leanA) * eyeH;
+    const eyeY = Math.cos(leanA) * eyeH + b.wheelie * 0.14;
+    const eyeZ = b.z - bfz * 0.05 + brz * Math.sin(leanA) * eyeH;
+    camPos.set(eyeX, eyeY, eyeZ);
+    camYaw = b.heading;
+    const lookYaw = b.heading - b.steerVis * 0.11;
+    const lfx = Math.sin(lookYaw), lfz = Math.cos(lookYaw);
+    camLook.set(eyeX + lfx * 8, eyeY - 0.68 + b.wheelie * 1.5, eyeZ + lfz * 8);
+    camera.position.copy(camPos);
+    if (game.shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * game.shake * 0.45;
+      camera.position.y += (Math.random() - 0.5) * game.shake * 0.45;
+      game.shake = Math.max(0, game.shake - dt * 3);
+    }
+    if (!b.onRoad && sp > 3) camera.position.y += Math.sin(performance.now() * 0.035) * 0.035;
+    const roll = leanA * 0.65;
+    camera.up.set(brx * Math.sin(roll), Math.cos(roll), brz * Math.sin(roll));
+    camera.lookAt(camLook);
+    const fov = 70 + Math.min(12, sp * 0.42);
+    if (snap || Math.abs(camera.fov - fov) > 0.1) {
+      camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 5);
+      camera.updateProjectionMatrix();
+    }
+    return;
+  }
+
+  b.setFirstPerson(false);
+  let yawRate = 4.5, back = 3.0, up = 1.5, lookAhead = 4.0, lookY = 0.95, fov = 60, targetSide = 0, roll = 0;
+  if (mode === 'near') {
+    yawRate = 6.0;
+    back = 2.4 + sp * 0.015;
+    up = 1.32 + sp * 0.01;
+    lookAhead = 3.8;
+    lookY = 0.92 + b.wheelie * 0.3;
+    fov = 58 + Math.min(8, sp * 0.25);
+  } else if (mode === 'far') {
+    yawRate = 4.0;
+    back = 5.4 + sp * 0.03;
+    up = 2.65 + sp * 0.02;
+    lookAhead = 5.5;
+    lookY = 1.15;
+    fov = 62 + Math.min(10, sp * 0.3);
+  } else {
+    // dynamic: tight & nimble at low speed, pulls out & banks at high speed / boost
+    yawRate = 4.2 + Math.min(2.5, sp * 0.1);
+    back = 2.45 + sp * 0.085;
+    up = 1.35 + sp * 0.038;
+    lookAhead = 3.8 + sp * 0.08;
+    lookY = 0.92 + sp * 0.008 + b.wheelie * 0.35;
+    fov = 58 + Math.min(24, sp * 0.8);
+    targetSide = b.steerVis * Math.min(0.65, sp * 0.03);
+    roll = b.steerVis * Math.min(0.12, sp * 0.005);
+  }
+
+  let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : yawRate)));
+  camSide += (targetSide - camSide) * (snap ? 1 : Math.min(1, dt * 5));
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-  const tx = b.x - fx * back, tz = b.z - fz * back;
+  const rx = -fz, rz = fx;
+  const tx = b.x - fx * back + rx * camSide, tz = b.z - fz * back + rz * camSide;
   const k = snap ? 1 : 1 - Math.exp(-dt * 8);
   camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (up - camPos.y) * k;
-  camLook.set(b.x + fx * 4, 0.95, b.z + fz * 4);
+  camLook.set(b.x + fx * lookAhead + rx * camSide * 0.6, lookY, b.z + fz * lookAhead + rz * camSide * 0.6);
   camera.position.copy(camPos);
   if (game.shake > 0) {
     camera.position.x += (Math.random() - 0.5) * game.shake; camera.position.y += (Math.random() - 0.5) * game.shake;
     game.shake = Math.max(0, game.shake - dt * 3);
   }
   if (!b.onRoad && sp > 3) camera.position.y += Math.sin(performance.now() * 0.03) * 0.05;
+  if (Math.abs(roll) > 0.001) camera.up.set(rx * Math.sin(roll), Math.cos(roll), rz * Math.sin(roll));
+  else camera.up.set(0, 1, 0);
   camera.lookAt(camLook);
-  const fov = 60 + Math.min(16, sp * 0.5);
-  if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  if (snap || Math.abs(camera.fov - fov) > 0.1) {
+    camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 3.5);
+    camera.updateProjectionMatrix();
+  }
 }
 
 // ---------------- screens ----------------
@@ -256,6 +349,7 @@ function startShift() {
   $('hud').classList.remove('hidden');
   show(null);
   game.state = 'play';
+  snapCamera();
   game.toast(`Day ${s.day}: Selamat pagi! Accept orders on your phone 📱`, 'info');
 }
 
@@ -289,18 +383,25 @@ $('btnHowBack').onclick = () => titleScreen();
 $('btnNew').onclick = () => { if (confirm('Start a new career? Your savings will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
 $('btnNext').onclick = () => titleScreen();
 $('btnPause').onclick = () => { if (game.state === 'play') { game.state = 'pause'; show('scrPause'); game.sfx.engine(0, 0, false); } };
-$('btnResume').onclick = () => { game.state = 'play'; show(null); };
+$('btnResume').onclick = () => { game.state = 'play'; show(null); snapCamera(); };
 $('btnQuit').onclick = () => { show(null); endShift(); };
+$('btnCam').onclick = () => cycleCamera(true);
+$('btnCamPause').onclick = () => cycleCamera(false);
 $('btnQuality').onclick = () => { settings.quality = settings.quality === 'high' ? 'low' : 'high'; saveSettings(); applyQuality(); };
 $('btnTilt').onclick = () => { settings.tilt = !settings.tilt; saveSettings(); game.input.enableTilt(settings.tilt); $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`; };
 $('btnSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); game.sfx.setMuted(!settings.sound); $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`; };
 $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`;
 $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
+applyCameraUI();
 $('scrMap').addEventListener('click', () => { if (game.state === 'map') { game.state = 'play'; show(null); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'play') $('btnPause').onclick(); });
 $('sFuel').onclick = toggleFuelNav;
 $('btnFuelNav').onclick = (e) => { e.stopPropagation(); toggleFuelNav(); };
-addEventListener('keydown', (e) => { if (e.code === 'KeyF' && game.state === 'play') toggleFuelNav(); });
+addEventListener('keydown', (e) => {
+  if (game.state !== 'play') return;
+  if (e.code === 'KeyF') toggleFuelNav();
+  if (e.code === 'KeyC') cycleCamera(true);
+});
 $('action').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const sh = game.shift; if (!sh) return;
@@ -393,8 +494,11 @@ function step(dt) {
   const nt = sh.navTarget();
   if (la && nt) {
     arrow.visible = true;
+    const fp = settings.camera === 'first';
     const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
-    arrow.position.set(bike.x + fx * 3.2, 2.9 + Math.sin(performance.now() * 0.005) * 0.08, bike.z + fz * 3.2);
+    const fwd = fp ? 4.8 : 3.2, ay = fp ? 1.85 : 2.9;
+    arrow.scale.setScalar(fp ? 0.85 : 1.25);
+    arrow.position.set(bike.x + fx * fwd, ay + Math.sin(performance.now() * 0.005) * 0.08, bike.z + fz * fwd);
     arrow.rotation.y = Math.atan2(la[0] - arrow.position.x, la[1] - arrow.position.z);
     const late = !nt.isFuel && sh.nav && sh.time > sh.nav.deadline;
     arrow.children[0].material.color.setHex(late ? 0xff5252 : nt.color);

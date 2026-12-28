@@ -24,6 +24,7 @@
         <div class="stat bar"><span class="lbl">🔧 BIKE</span><div class="meter"><div id="mHp"></div></div></div>
         <div class="stat"><span class="lbl">RATING</span><b id="vRate">5.0★</b></div>
         <div id="surge" class="hidden">⚡SURGE</div>
+        <button id="btnCam" class="icon cam" title="Camera view (C)">🎥 <span id="vCam">DYN</span></button>
         <button id="btnPause" class="icon">❚❚</button>
       </div>
       <div id="street"></div>
@@ -82,7 +83,7 @@
           <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station. Run dry = push or pay RM10 tow.</li>
           <li><b>Crashes</b> damage the bike (repair bill at end of day) and the food. Drinks spill easily! Ruined food = no pay.</li>
           <li>At the end of the day you pay rent, bike loan &amp; makan. Don't go into debt!</li>
-          <li>Controls: circular joystick = steer · GAS · BRAKE (hold to reverse) · PECUT = boost (burns fuel). Keyboard: arrows/WASD, Shift, Space, H, F.</li>
+          <li>Controls: circular joystick = steer · GAS · BRAKE (hold to reverse) · PECUT = boost · 🎥 = camera (1st Person / Near / Far / Dynamic). Keyboard: arrows/WASD, Shift, Space, H, F, C.</li>
         </ul>
         <button id="btnHowBack" class="big">OK, jom!</button>
       </div>
@@ -93,6 +94,7 @@
         <h2>Paused</h2>
         <div class="col">
           <button id="btnResume" class="big">Resume</button>
+          <button id="btnCamPause">Camera: Dynamic</button>
           <button id="btnQuality">Graphics: High</button>
           <button id="btnTilt">Tilt steering: Off</button>
           <button id="btnSound">Sound: On</button>

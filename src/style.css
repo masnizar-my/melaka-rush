@@ -25,7 +25,9 @@ button.ghost { background: transparent; }
 .meter > div { height: 100%; width: 50%; background: var(--g); transition: width .2s; }
 #surge { background: #ff9800; color: #222; font-weight: 900; border-radius: 10px; padding: 0 10px; display: flex; align-items: center; font-size: 13px; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: .6; } }
-#btnPause { margin-left: auto; width: 44px; padding: 0; background: var(--bg); border: none; font-size: 16px; }
+#btnCam { margin-left: auto; padding: 0 10px; background: var(--bg); border: none; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+#btnCam span { font-size: 11px; color: #7CFFB0; }
+#btnPause { width: 44px; padding: 0; background: var(--bg); border: none; font-size: 16px; }
 #street { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: var(--bg); padding: 3px 12px; border-radius: 8px; font-size: 12px; white-space: nowrap; }
 #mini { position: absolute; top: 52px; right: calc(8px + var(--safe-r)); width: 128px; height: 128px; border-radius: 50%; border: 3px solid var(--g); background: #c9cfa4; box-shadow: 0 2px 10px #0008; }
 

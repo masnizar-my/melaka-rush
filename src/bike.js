@@ -28,27 +28,37 @@ export class Bike {
     L.add(box(0.5, 0.35, 0.9, 0xd7263d, 0, 0.85, 0.25));          // front fairing (red kapchai)
     L.add(box(0.42, 0.18, 0.8, 0x111111, 0, 0.98, -0.25));         // seat
     L.add(box(0.7, 0.06, 0.06, 0x333333, 0, 1.15, 0.62));          // handlebar
+    L.add(box(0.14, 0.08, 0.08, 0x111111, -0.31, 1.15, 0.62));     // left grip
+    L.add(box(0.14, 0.08, 0.08, 0x111111, 0.31, 1.15, 0.62));      // right grip
+    L.add(box(0.22, 0.1, 0.14, 0x1a1a1a, 0, 1.21, 0.64));          // meter pod
+    L.add(box(0.16, 0.03, 0.09, 0x7cffb0, 0, 1.255, 0.63));        // digital dash glow
+    L.add(box(0.03, 0.16, 0.03, 0x333333, -0.3, 1.25, 0.63));      // left mirror stalk
+    L.add(box(0.13, 0.08, 0.03, 0x99bbcc, -0.34, 1.33, 0.63));     // left mirror
+    L.add(box(0.03, 0.16, 0.03, 0x333333, 0.3, 1.25, 0.63));       // right mirror stalk
+    L.add(box(0.13, 0.08, 0.03, 0x99bbcc, 0.34, 1.33, 0.63));      // right mirror
     L.add(box(0.2, 0.15, 0.08, 0xffffcc, 0, 1.0, 0.78));           // headlight
     const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.14, 14).rotateZ(Math.PI / 2);
     const wm = new THREE.MeshLambertMaterial({ color: 0x151515 });
     this.wf = new THREE.Mesh(wheelGeo, wm); this.wf.position.set(0, 0.33, 0.72); L.add(this.wf);
     this.wr = new THREE.Mesh(wheelGeo, wm); this.wr.position.set(0, 0.33, -0.68); L.add(this.wr);
-    // delivery box
+    // delivery box & rider (grouped so 1st-person camera won't clip helmet/torso)
+    const rider = new THREE.Group();
+    this.rider = rider;
+    L.add(rider);
     const logo = new THREE.MeshLambertMaterial({ map: boxLogoTexture() });
     const plain = new THREE.MeshLambertMaterial({ color: 0x00a046 });
     const dbox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.55), [logo, logo, plain, plain, logo, logo]);
-    dbox.position.set(0, 1.35, -0.62); L.add(dbox);
+    dbox.position.set(0, 1.35, -0.62); rider.add(dbox);
     this.foodBox = dbox;
-    // rider
     const jacket = 0x00b14f;
-    L.add(box(0.46, 0.6, 0.32, jacket, 0, 1.45, -0.12));          // torso
-    L.add(box(0.16, 0.5, 0.16, jacket, -0.28, 1.4, 0.18));         // arms
-    L.add(box(0.16, 0.5, 0.16, jacket, 0.28, 1.4, 0.18));
-    L.add(box(0.18, 0.5, 0.5, 0x2b3a55, -0.16, 0.95, 0.05));       // legs
-    L.add(box(0.18, 0.5, 0.5, 0x2b3a55, 0.16, 0.95, 0.05));
+    rider.add(box(0.46, 0.6, 0.32, jacket, 0, 1.45, -0.12));       // torso
+    rider.add(box(0.14, 0.46, 0.14, jacket, -0.28, 1.36, 0.24));   // arms
+    rider.add(box(0.14, 0.46, 0.14, jacket, 0.28, 1.36, 0.24));
+    rider.add(box(0.18, 0.5, 0.5, 0x2b3a55, -0.16, 0.95, 0.05));   // legs
+    rider.add(box(0.18, 0.5, 0.5, 0x2b3a55, 0.16, 0.95, 0.05));
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshLambertMaterial({ color: 0x00b14f }));
-    helmet.position.set(0, 1.95, -0.06); L.add(helmet);
-    L.add(box(0.3, 0.1, 0.06, 0x222222, 0, 1.95, 0.14));           // visor
+    helmet.position.set(0, 1.95, -0.06); rider.add(helmet);
+    rider.add(box(0.3, 0.1, 0.06, 0x222222, 0, 1.95, 0.14));       // visor
     // blob shadow
     const sh = new THREE.Mesh(new THREE.CircleGeometry(0.9, 16).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -61,6 +71,10 @@ export class Bike {
     this.steerVis = 0; this.wheelie = 0;
     this.onRoad = true;
     this.events = [];
+  }
+
+  setFirstPerson(on) {
+    if (this.rider) this.rider.visible = !on;
   }
 
   place(x, z, heading) {

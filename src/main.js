@@ -126,6 +126,13 @@ function refreshMarkers() {
   game.markersDirty = false;
   markerGroup.clear();
   const sh = game.shift; if (!sh) return;
+  if (sh.fuelNav) {
+    const b = beam(0xff3d3d, 50, 6.5);
+    b.position.set(sh.fuelNav.x, 0, sh.fuelNav.z);
+    const label = makeTextSprite(`⛽ ${sh.fuelNav.name}`, { bg: 'rgba(180,25,25,.88)', scale: 1.5 });
+    label.position.y = 14; b.add(label);
+    markerGroup.add(b);
+  }
   for (const o of sh.active) {
     const t = sh.targetOf(o);
     const b = beam(o.state === 'toPickup' ? 0x00e676 : 0xff9100, 45, CFG.PICKUP_RADIUS * 0.75);
@@ -144,11 +151,12 @@ function refreshMarkers() {
 function recomputeRoute() {
   game.routeDirty = false;
   const sh = game.shift, g = game.graph, bike = game.bike;
-  if (!sh || !sh.nav) { game.routePts = null; routeMesh.visible = false; return; }
-  const t = sh.targetOf(sh.nav);
+  const nt = sh && sh.navTarget();
+  if (!nt) { game.routePts = null; routeMesh.visible = false; return; }
+  routeMesh.material.color.setHex(nt.isFuel ? 0xff3d3d : 0x00e676);
   const s = g.nearest(bike.x, bike.z);
-  const path = g.route(s, t.node);
-  if (!path) { game.routePts = [[bike.x, bike.z], [t.x, t.z]]; }
+  const path = g.route(s, nt.node);
+  if (!path) { game.routePts = [[bike.x, bike.z], [nt.x, nt.z]]; }
   else game.routePts = [[bike.x, bike.z], ...path.map(i => [g.x[i], g.z[i]])];
   buildRouteMesh();
 }
@@ -290,6 +298,9 @@ $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`;
 $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
 $('scrMap').addEventListener('click', () => { if (game.state === 'map') { game.state = 'play'; show(null); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'play') $('btnPause').onclick(); });
+$('sFuel').onclick = toggleFuelNav;
+$('btnFuelNav').onclick = (e) => { e.stopPropagation(); toggleFuelNav(); };
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && game.state === 'play') toggleFuelNav(); });
 $('action').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const sh = game.shift; if (!sh) return;
@@ -309,10 +320,37 @@ $('action').addEventListener('click', (e) => {
   game.ui._act = '';
 });
 
-function nearestStation() {
+function nearestStation(byRoad = false) {
+  const g = game.graph, b = game.bike;
+  const sNode = byRoad ? g.nearest(b.x, b.z) : -1;
   let best = null, bd = Infinity;
-  for (const s of game.world.stations) { const d = Math.hypot(s.x - game.bike.x, s.z - game.bike.z); if (d < bd) { bd = d; best = s; } }
+  for (const s of game.world.stations) {
+    let d = Math.hypot(s.x - b.x, s.z - b.z);
+    if (byRoad && sNode >= 0) {
+      const path = g.route(sNode, s.g);
+      if (path) d = g.pathLength(path);
+    }
+    if (d < bd) { bd = d; best = s; }
+  }
   return { ...best, d: bd };
+}
+
+function toggleFuelNav() {
+  const sh = game.shift; if (!sh || game.state !== 'play') return;
+  if (sh.fuelNav) {
+    sh.fuelNav = null;
+    game.onNav();
+    game.ui._lastPhone = '';
+    game.toast(sh.nav ? '📍 Resumed order GPS' : '⛽ Petrol station GPS cleared', 'info');
+    return;
+  }
+  const st = nearestStation(true);
+  sh.fuelNav = st;
+  game.onNav();
+  game.ui._lastPhone = '';
+  game.sfx.pickup();
+  const distTxt = st.d >= 1000 ? (st.d / 1000).toFixed(1) + ' km' : Math.round(st.d) + ' m';
+  game.toast(`⛽ Routing to ${st.name} (${distTxt} by road)`, 'info');
 }
 
 // ---------------- main loop ----------------
@@ -352,12 +390,14 @@ function step(dt) {
 
   // arrow
   const la = lookahead(16);
-  if (la && sh.nav) {
+  const nt = sh.navTarget();
+  if (la && nt) {
     arrow.visible = true;
     const fx = Math.sin(bike.heading), fz = Math.cos(bike.heading);
     arrow.position.set(bike.x + fx * 3.2, 2.9 + Math.sin(performance.now() * 0.005) * 0.08, bike.z + fz * 3.2);
     arrow.rotation.y = Math.atan2(la[0] - arrow.position.x, la[1] - arrow.position.z);
-    arrow.children[0].material.color.setHex(sh.time > sh.nav.deadline ? 0xff5252 : sh.nav.state === 'toPickup' ? 0x00e676 : 0xff9100);
+    const late = !nt.isFuel && sh.nav && sh.time > sh.nav.deadline;
+    arrow.children[0].material.color.setHex(late ? 0xff5252 : nt.color);
   } else arrow.visible = false;
   // spin marker rings / bob labels
   for (const m of markerGroup.children) m.rotation.y += dt * 0.8;

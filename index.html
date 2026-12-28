@@ -20,7 +20,7 @@
         <div class="stat" id="sClock"><span class="lbl">SHIFT</span><b id="vClock">11:00</b><small id="vLeft">6:00</small></div>
         <div class="stat"><span class="lbl">CASH</span><b id="vCash">RM0</b></div>
         <div class="stat"><span class="lbl">APP</span><b id="vApp">RM0</b></div>
-        <div class="stat bar"><span class="lbl">⛽ <i id="vFuelL">0.0L</i></span><div class="meter"><div id="mFuel"></div></div></div>
+        <div class="stat bar" id="sFuel" title="Tap to route to nearest petrol station"><span class="lbl">⛽ <i id="vFuelL">0.0L</i> <em>GPS</em></span><div class="meter"><div id="mFuel"></div></div></div>
         <div class="stat bar"><span class="lbl">🔧 BIKE</span><div class="meter"><div id="mHp"></div></div></div>
         <div class="stat"><span class="lbl">RATING</span><b id="vRate">5.0★</b></div>
         <div id="surge" class="hidden">⚡SURGE</div>
@@ -30,7 +30,7 @@
       <canvas id="mini" width="300" height="300"></canvas>
 
       <div id="phone">
-        <div id="phoneHead"><span>📱 GrabLah Rider</span><button id="phoneToggle">–</button></div>
+        <div id="phoneHead"><span>📱 GrabLah Rider</span><div class="phBtns"><button id="btnFuelNav" title="Nearest petrol station">⛽</button><button id="phoneToggle">–</button></div></div>
         <div id="phoneBody">
           <div id="orders"></div>
           <div id="offers"></div>
@@ -79,10 +79,10 @@
           <li>Deliver to the 🟠 customer beam before the timer runs out. Follow the green GPS line &amp; arrow.</li>
           <li><b>CASH orders</b>: you pay the restaurant from your own cash, the customer pays you back + fee. No cash = can't take them!</li>
           <li><b>Cashless orders</b>: fee goes to your app wallet, paid out only at the end of the shift.</li>
-          <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Stop at a ⛽ station to refill. Run dry = push or pay RM10 tow.</li>
+          <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station. Run dry = push or pay RM10 tow.</li>
           <li><b>Crashes</b> damage the bike (repair bill at end of day) and the food. Drinks spill easily! Ruined food = no pay.</li>
           <li>At the end of the day you pay rent, bike loan &amp; makan. Don't go into debt!</li>
-          <li>Controls: circular joystick = steer · GAS · BRAKE (hold to reverse) · PECUT = boost (burns fuel). Keyboard: arrows/WASD, Shift, Space, H.</li>
+          <li>Controls: circular joystick = steer · GAS · BRAKE (hold to reverse) · PECUT = boost (burns fuel). Keyboard: arrows/WASD, Shift, Space, H, F.</li>
         </ul>
         <button id="btnHowBack" class="big">OK, jom!</button>
       </div>

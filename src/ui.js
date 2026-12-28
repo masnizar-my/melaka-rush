@@ -33,6 +33,8 @@ export class UI {
     $('vFuelL').textContent = sh.fuel.toFixed(1) + 'L';
     const f = sh.fuel / CFG.TANK;
     $('mFuel').style.width = (f * 100) + '%'; $('mFuel').style.background = f < 0.15 ? '#ff5252' : f < 0.3 ? '#ffb300' : '';
+    $('sFuel').classList.toggle('fuelnav', !!sh.fuelNav);
+    $('btnFuelNav').classList.toggle('fuelnav', !!sh.fuelNav);
     $('mHp').style.width = sh.hp + '%'; $('mHp').style.background = sh.hp < 35 ? '#ff5252' : sh.hp < 65 ? '#ffb300' : '#4fc3f7';
     $('vRate').textContent = sh.ratingAvg.toFixed(1) + '★';
     $('surge').classList.toggle('hidden', !sh.surge);
@@ -43,11 +45,20 @@ export class UI {
 
   phone(sh) {
     const rows = [];
+    if (sh.fuelNav) {
+      const d = Math.hypot(sh.fuelNav.x - this.g.bike.x, sh.fuelNav.z - this.g.bike.z);
+      rows.push(`<div class="ord nav" style="border-left-color:#ff5252">
+        <div class="fee" style="color:#ff8a80">⛽ GPS</div>
+        <div class="t">⛽ ${sh.fuelNav.name}</div>
+        <div class="m">${Math.round(d)}m away · RON95 ${rm(CFG.FUEL_PRICE)}/L</div>
+        <div class="btnrow"><button data-stopfuel="1">✖ Cancel fuel GPS</button></div>
+      </div>`);
+    }
     for (const o of sh.active) {
       const left = Math.max(0, o.deadline - sh.time);
       const late = sh.time > o.deadline;
       const where = o.state === 'toPickup' ? `🟢 Pick up: ${o.eat.n}` : `🟠 Deliver: ${o.customer} · ${o.dropName}`;
-      rows.push(`<div class="ord ${sh.nav === o ? 'nav' : ''}" data-nav="${o.id}" style="border-left-color:${o.state === 'toPickup' ? '#00e676' : '#ff9100'}">
+      rows.push(`<div class="ord ${!sh.fuelNav && sh.nav === o ? 'nav' : ''}" data-nav="${o.id}" style="border-left-color:${o.state === 'toPickup' ? '#00e676' : '#ff9100'}">
         <div class="fee">${rm(o.fee)}</div>
         <div class="t">${where}</div>
         <div class="m">${o.qty}× ${o.food} ${o.cash ? `<span class="tag cash">CASH ${rm(o.cost)}</span>` : '<span class="tag app">CASHLESS</span>'}${o.fragile ? '<span class="tag frag">SPILLS</span>' : ''}</div>
@@ -75,8 +86,10 @@ export class UI {
 
   _phoneClick(e) {
     const sh = this.g.shift; if (!sh) return;
-    const t = e.target.closest('[data-acc],[data-dec],[data-nav]'); if (!t) return;
-    if (t.dataset.acc) {
+    const t = e.target.closest('[data-acc],[data-dec],[data-nav],[data-stopfuel]'); if (!t) return;
+    if (t.dataset.stopfuel) {
+      sh.fuelNav = null; this.g.onNav();
+    } else if (t.dataset.acc) {
       const o = sh.offers.find(x => x.id == t.dataset.acc); if (!o) return;
       const why = sh.accept(o);
       if (why) { this.toast('✋ ' + why, 'warn'); this.g.sfx.bad(); }
@@ -84,7 +97,7 @@ export class UI {
     } else if (t.dataset.dec) {
       const o = sh.offers.find(x => x.id == t.dataset.dec); if (o) sh.decline(o);
     } else if (t.dataset.nav) {
-      const o = sh.active.find(x => x.id == t.dataset.nav); if (o) { sh.nav = o; this.g.onNav(); }
+      const o = sh.active.find(x => x.id == t.dataset.nav); if (o) { sh.fuelNav = null; sh.nav = o; this.g.onNav(); }
     }
     this._lastPhone = ''; this.phone(sh);
   }
@@ -106,8 +119,11 @@ export class UI {
 
   // ---------- maps ----------
   _markers(sh) {
-    const g = this.g.graph, out = [];
-    for (const s of this.g.world.stations) out.push({ x: s.x, z: s.z, c: '#e53935', r: 4, label: '⛽' });
+    const out = [];
+    for (const s of this.g.world.stations) {
+      const sel = sh && sh.fuelNav && sh.fuelNav.x === s.x && sh.fuelNav.z === s.z;
+      out.push({ x: s.x, z: s.z, c: '#e53935', r: sel ? 7 : 4, label: '⛽' });
+    }
     if (sh) {
       for (const o of sh.offers) out.push({ x: o.eat.x, z: o.eat.z, c: '#ffffff', r: 4 });
       for (const o of sh.active) {
@@ -123,6 +139,8 @@ export class UI {
     const mm = this.g.world.minimap;
     const zoom = 1.0 / 0.3 * 0.9; // ~0.9 px per metre on 300px canvas => 166m radius
     const s = mm.scale;
+    const sh = this.g.shift;
+    const nt = sh && sh.navTarget();
     ctx.save();
     ctx.clearRect(0, 0, W, W);
     ctx.beginPath(); ctx.arc(R, R, R, 0, Math.PI * 2); ctx.clip();
@@ -134,26 +152,24 @@ export class UI {
     ctx.drawImage(mm.canvas, 0, 0);
     const P = (x, z) => [(x - mm.x0) * s, (z - mm.z0) * s];
     if (route && route.length > 1) {
-      ctx.strokeStyle = '#00c853'; ctx.lineWidth = 6 / zoom * 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = nt && nt.isFuel ? '#ff3d3d' : '#00c853'; ctx.lineWidth = 6 / zoom * 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.beginPath(); route.forEach(([x, z], i) => { const [X, Y] = P(x, z); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
     }
-    for (const m of this._markers(this.g.shift)) {
+    for (const m of this._markers(sh)) {
       const [X, Y] = P(m.x, m.z);
       ctx.fillStyle = m.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5 / zoom;
       ctx.beginPath(); ctx.arc(X, Y, m.r * 2 / zoom, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
     // edge indicator for nav target
-    const sh = this.g.shift;
-    if (sh && sh.nav) {
-      const t = sh.targetOf(sh.nav);
-      const dx = t.x - bike.x, dz = t.z - bike.z;
+    if (nt) {
+      const dx = nt.x - bike.x, dz = nt.z - bike.z;
       const dist = Math.hypot(dx, dz);
       const px = dist * zoom * s;
       if (px > R - 12) {
         const a = Math.atan2(dz, dx) + Math.PI + bike.heading;
         const ex = R + Math.cos(a) * (R - 14), ey = R + Math.sin(a) * (R - 14);
-        ctx.fillStyle = sh.nav.state === 'toPickup' ? '#00e676' : '#ff9100';
+        ctx.fillStyle = nt.css;
         ctx.beginPath(); ctx.arc(ex, ey, 11, 0, Math.PI * 2); ctx.fill();
       }
     }
@@ -168,15 +184,16 @@ export class UI {
     cv.width = mm.canvas.width; cv.height = mm.canvas.height;
     cv.style.width = W + 'px';
     const ctx = cv.getContext('2d'), s = mm.scale;
+    const sh = this.g.shift;
     ctx.drawImage(mm.canvas, 0, 0);
     const P = (x, z) => [(x - mm.x0) * s, (z - mm.z0) * s];
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
     for (const sg of this.g.world.sights) { const [X, Y] = P(sg.x, sg.z); ctx.fillStyle = '#7a1010'; ctx.fillText(sg.label, X, Y - 6); ctx.fillRect(X - 2, Y - 2, 4, 4); }
     if (route && route.length > 1) {
-      ctx.strokeStyle = '#00c853'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+      ctx.strokeStyle = sh && sh.fuelNav ? '#ff3d3d' : '#00c853'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
       ctx.beginPath(); route.forEach(([x, z], i) => { const [X, Y] = P(x, z); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.stroke();
     }
-    for (const m of this._markers(this.g.shift)) {
+    for (const m of this._markers(sh)) {
       const [X, Y] = P(m.x, m.z);
       ctx.fillStyle = m.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(X, Y, m.r * 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();

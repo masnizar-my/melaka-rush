@@ -42,6 +42,7 @@ export class Shift {
     this.offers = []; this.active = []; this.history = [];
     this.nextOffer = 2;
     this.nav = null;
+    this.fuelNav = null;
     this.over = false;
     this.s = { fees: 0, tips: 0, food: 0, reimb: 0, fuelRM: 0, fuelL: 0, tow: 0, penalty: 0, delivered: 0, late: 0, failed: 0, km: 0, crashes: 0 };
   }
@@ -112,6 +113,14 @@ export class Shift {
     return { node: n, x: g.x[n], z: g.z[n] };
   }
 
+  navTarget() {
+    if (this.fuelNav) return { node: this.fuelNav.g, x: this.fuelNav.x, z: this.fuelNav.z, color: 0xff3d3d, css: '#ff3d3d', isFuel: true };
+    if (!this.nav) return null;
+    const t = this.targetOf(this.nav);
+    const pickup = this.nav.state === 'toPickup';
+    return { ...t, color: pickup ? 0x00e676 : 0xff9100, css: pickup ? '#00e676' : '#ff9100', isFuel: false };
+  }
+
   // ---------- per-frame ----------
   update(dt, travelled, input) {
     const { bike } = this.g;
@@ -122,7 +131,7 @@ export class Shift {
       const mult = (0.55 + 0.8 * input.throttle) * (input.boost && input.throttle > 0 ? CFG.BOOST_FUEL_MULT : 1);
       this.fuel = Math.max(0, this.fuel - travelled * CFG.FUEL_PER_M * mult - CFG.FUEL_IDLE * dt);
       if (this.fuel === 0) this.g.toast('⛽ Minyak habis! Push to a station or call a tow.', 'bad');
-      else if (this.fuel < 0.5 && !this._lowWarn) { this._lowWarn = true; this.g.toast('⛽ Fuel low! Find a petrol station', 'warn'); }
+      else if (this.fuel < 0.5 && !this._lowWarn) { this._lowWarn = true; this.g.toast('⛽ Fuel low! Tap ⛽ for nearest petrol station', 'warn'); }
     }
     if (this.fuel > 0.6) this._lowWarn = false;
 
@@ -233,12 +242,14 @@ export class Shift {
     if (litres < 0.01) return 0;
     this.fuel += litres; this.cash = Math.round((this.cash - cost) * 100) / 100;
     this.s.fuelRM += cost; this.s.fuelL += litres;
+    if (this.fuelNav) { this.fuelNav = null; this.g.onNav(); }
     return litres;
   }
 
   tow() {
     this.cash = r10(this.cash - CFG.TOW_COST); this.s.tow += CFG.TOW_COST;
     this.fuel = Math.max(this.fuel, 0.4);
+    if (this.fuelNav) { this.fuelNav = null; this.g.onNav(); }
   }
 
   // ---------- end of day ----------

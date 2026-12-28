@@ -47,7 +47,7 @@
       <div id="btns">
         <button data-btn="boost" class="b boost">PECUT<br><small>boost</small></button>
         <button data-btn="wheelie" id="btnWheelie" class="b wheelie">PACAK<br><small id="vWheelie">wheelie</small></button>
-        <button data-btn="horn" class="b horn">📯</button>
+        <button data-btn="horn" id="btnHorn" class="b horn">📯</button>
         <button data-btn="brake" class="b brake">BRAKE<br><small>/ reverse</small></button>
         <button data-btn="gas" class="b gas">GAS</button>
       </div>
@@ -67,7 +67,7 @@
       <div id="titleInfo" class="card"></div>
       <div class="row">
         <button id="btnStart" class="big">▶ START SHIFT</button>
-        <button id="btnGarage" class="shopbtn">🔧 Garage &amp; Bikes</button>
+        <button id="btnGarage" class="shopbtn">🔧 Garage &amp; Plates</button>
         <button id="btnHow">How to play</button>
         <button id="btnNew" class="ghost">New game</button>
       </div>
@@ -81,6 +81,10 @@
           <div>
             <h2>🔧 Bengkel Motor Melaka</h2>
             <div id="garCash" class="garCash">Savings: RM60.00</div>
+          </div>
+          <div class="garModes">
+            <button data-gmode="bikes" id="gModeBikes" class="gmode sel">🛵 Bikes</button>
+            <button data-gmode="plates" id="gModePlates" class="gmode">🪪 Plates</button>
           </div>
           <button id="btnGarDone" class="big">✔ Done</button>
         </div>
@@ -98,9 +102,9 @@
           <li><b>CASH orders</b>: you pay the restaurant from your own cash, the customer pays you back + fee. No cash = can't take them!</li>
           <li><b>Cashless orders</b>: fee goes to your app wallet, paid out only at the end of the shift.</li>
           <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station.</li>
-          <li><b>Garage &amp; Upgrades</b>: visit 🔧 Garage between shifts to upgrade Fuel Tank, Speed &amp; Handling or buy faster motorcycles!</li>
-          <li><b>Wheelie Burst</b>: tap <b>PACAK</b> (key: E) to pop a wheelie for a high-speed burst!</li>
-          <li>Controls: circular joystick = steer · GAS · BRAKE · PECUT (boost) · PACAK (wheelie) · 🎥 = camera. Keys: WASD/Arrows, Shift, E, Space, H, F, C.</li>
+          <li><b>Garage &amp; Plates</b>: visit 🔧 Garage between shifts to upgrade Fuel, Speed &amp; Handling, buy new motorcycles, or register a custom JPJ plate number!</li>
+          <li><b>Wheelie &amp; Horn</b>: tap <b>PACAK</b> (key: E) for a wheelie speed burst! 📯 horn clears slow cars ahead (switch Push vs Toggle in Pause menu).</li>
+          <li>Controls: circular joystick = steer · GAS · BRAKE · PECUT · PACAK · 📯 · 🎥. Keys: WASD/Arrows, Shift, E, Space, H, F, C.</li>
         </ul>
         <button id="btnHowBack" class="big">OK, jom!</button>
       </div>
@@ -112,6 +116,7 @@
         <div class="col">
           <button id="btnResume" class="big">Resume</button>
           <button id="btnCamPause">Camera: Dynamic</button>
+          <button id="btnHornMode">Horn: Push (Hold)</button>
           <button id="btnQuality">Graphics: High</button>
           <button id="btnTilt">Tilt steering: Off</button>
           <button id="btnSound">Sound: On</button>

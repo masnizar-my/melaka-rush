@@ -18,11 +18,26 @@ export class Sfx {
     this.o1.connect(this.lp); this.o2.connect(this.lp); this.lp.connect(this.trem); this.trem.connect(this.eg); this.eg.connect(this.master);
     this.o1.start(); this.o2.start(); this.lfo.start();
     this.gear = 1; this.rpm = 1800;
+    // continuous dual-tone motorcycle horn (for Push/Hold and Toggle modes)
+    this.h1 = ctx.createOscillator(); this.h1.type = 'sawtooth'; this.h1.frequency.value = 420;
+    this.h2 = ctx.createOscillator(); this.h2.type = 'square'; this.h2.frequency.value = 528;
+    this.hlp = ctx.createBiquadFilter(); this.hlp.type = 'lowpass'; this.hlp.frequency.value = 1850;
+    this.hg = ctx.createGain(); this.hg.gain.value = 0;
+    this.h1.connect(this.hlp); this.h2.connect(this.hlp); this.hlp.connect(this.hg); this.hg.connect(this.master);
+    this.h1.start(); this.h2.start();
+    this.hornOn = false;
     const len = ctx.sampleRate * 0.6;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
   }
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.5; }
+  setHorn(on) {
+    this.hornOn = !!on;
+    if (!this.ctx || !this.hg) return;
+    const t = this.ctx.currentTime;
+    this.hg.gain.cancelScheduledValues(t);
+    this.hg.gain.setTargetAtTime(on ? 0.14 : 0, t, 0.015);
+  }
   engine(speed, throttle, on, pitch = 1, wheelie = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, v = Math.abs(speed);
@@ -48,7 +63,7 @@ export class Sfx {
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   }
-  horn() { this._tone(415, 0.35, 'square', 0.12); this._tone(523, 0.35, 'square', 0.1); }
+  horn() { this._tone(420, 0.3, 'sawtooth', 0.12); this._tone(528, 0.3, 'square', 0.1); }
   wheelie() { [220, 310, 440].forEach((f, i) => this._tone(f, 0.14, 'sawtooth', 0.14, i * 0.045)); }
   coin() { [988, 1319, 1760].forEach((f, i) => this._tone(f, 0.18, 'triangle', 0.18, i * 0.07)); }
   pickup() { [660, 880].forEach((f, i) => this._tone(f, 0.15, 'triangle', 0.16, i * 0.08)); }

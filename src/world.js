@@ -33,17 +33,32 @@ function polyMesh(flat, y, mat) {
 function hash01(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
 
 function makeWallTexture() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#c9c9c9'; g.fillRect(0, 58, 64, 6); // floor band
-  g.fillStyle = '#5b6b78'; g.fillRect(14, 16, 36, 30); // window
-  g.fillStyle = '#8fa3b3'; g.fillRect(16, 18, 15, 26); g.fillRect(33, 18, 15, 26);
-  g.fillStyle = '#e8e8e8'; g.fillRect(10, 46, 44, 4); // sill
+  // subtle plaster gradient + cornice bands
+  const plaster = g.createLinearGradient(0, 0, 0, 128);
+  plaster.addColorStop(0, '#f7f5f0'); plaster.addColorStop(1, '#eae6dd');
+  g.fillStyle = plaster; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#c4bfb4'; g.fillRect(0, 116, 128, 12);
+  g.fillStyle = '#dcd7cc'; g.fillRect(0, 0, 128, 6);
+  // recessed window frame + lintel & moulded sill
+  g.fillStyle = '#d4cfc4'; g.fillRect(22, 22, 84, 72);
+  g.fillStyle = '#43525e'; g.fillRect(26, 28, 76, 62);
+  // sky reflection gradient on window panes
+  const glass = g.createLinearGradient(0, 28, 0, 90);
+  glass.addColorStop(0, '#96b4c8'); glass.addColorStop(0.55, '#5c7487'); glass.addColorStop(1, '#3b4c59');
+  g.fillStyle = glass;
+  g.fillRect(30, 32, 32, 54); g.fillRect(66, 32, 32, 54);
+  // heritage shutter louvers on side trims + cross mullions
+  g.fillStyle = 'rgba(255,255,255,0.22)';
+  g.fillRect(30, 56, 32, 3); g.fillRect(66, 56, 32, 3);
+  g.fillStyle = '#dedad0';
+  g.fillRect(18, 18, 92, 6); // top lintel
+  g.fillRect(16, 90, 96, 8); // bottom sill
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 2;
+  t.anisotropy = 4;
   return t;
 }
 

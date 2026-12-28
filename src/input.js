@@ -1,12 +1,12 @@
 // On-screen controller (multi-touch) + keyboard + optional tilt steering.
 export class Input {
-  constructor(onHorn, onWheelie) {
+  constructor(onHornEvent, onWheelie) {
     this.steer = 0; this.throttle = 0; this.brake = 0; this.boost = false;
     this.keys = new Set();
     this.btn = { gas: false, brake: false, boost: false };
     this.joy = 0;
     this.tilt = false; this.tiltSteer = 0;
-    this.onHorn = onHorn;
+    this.onHornEvent = onHornEvent; // (isDown: boolean) => void
     this.onWheelie = onWheelie;
     this.autoGas = false;
     this._setupKeys();
@@ -16,14 +16,22 @@ export class Input {
   }
 
   _setupKeys() {
+    const isTyping = (e) => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     addEventListener('keydown', (e) => {
+      if (isTyping(e)) return;
       if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyQ')) this.onWheelie && this.onWheelie();
+      if (!e.repeat && e.code === 'KeyH') this.onHornEvent && this.onHornEvent(true);
       this.keys.add(e.code);
-      if (e.code === 'KeyH') this.onHorn && this.onHorn();
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('keyup', (e) => {
+      if (e.code === 'KeyH') this.onHornEvent && this.onHornEvent(false);
+      this.keys.delete(e.code);
+    });
+    addEventListener('blur', () => {
+      this.keys.clear();
+      this.onHornEvent && this.onHornEvent(false);
+    });
   }
 
   _setupJoystick() {
@@ -52,12 +60,16 @@ export class Input {
       const name = el.dataset.btn;
       const on = (e) => {
         e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('down');
-        if (name === 'horn') this.onHorn && this.onHorn();
+        if (name === 'horn') this.onHornEvent && this.onHornEvent(true);
         else if (name === 'wheelie') this.onWheelie && this.onWheelie();
         else this.btn[name] = true;
         if (navigator.vibrate && name !== 'gas') navigator.vibrate(name === 'wheelie' ? 20 : 8);
       };
-      const off = (e) => { e.preventDefault(); el.classList.remove('down'); if (name !== 'horn' && name !== 'wheelie') this.btn[name] = false; };
+      const off = (e) => {
+        e.preventDefault(); el.classList.remove('down');
+        if (name === 'horn') this.onHornEvent && this.onHornEvent(false);
+        else if (name !== 'wheelie') this.btn[name] = false;
+      };
       el.addEventListener('pointerdown', on);
       el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off);
       el.addEventListener('contextmenu', (e) => e.preventDefault());

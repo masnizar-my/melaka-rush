@@ -1,5 +1,5 @@
 // DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary, garage.
-import { CFG, BIKES, UPGRADES, getBikeSpecs } from './config.js';
+import { CFG, BIKES, UPGRADES, PLATES, DEFAULT_PLATE, sanitizePlate, customPlatePrice, getBikeSpecs } from './config.js';
 import { rm } from './economy.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +13,7 @@ export class UI {
     $('phoneBody').addEventListener('click', (e) => this._phoneClick(e));
     $('mini').addEventListener('click', () => this.g.openMap());
     $('garageCard').addEventListener('click', (e) => this.g.onGarageClick(e));
+    $('garageCard').addEventListener('input', (e) => this.g.onGarageInput && this.g.onGarageInput(e));
   }
 
   toast(msg, kind = 'info') {
@@ -51,6 +52,7 @@ export class UI {
       wb.classList.remove('active', 'cd');
       wv.textContent = 'wheelie';
     }
+    $('btnHorn').classList.toggle('active', !!bike.honking);
     this._phoneT -= dt;
     if (this._phoneT <= 0) { this._phoneT = 0.25; this.phone(sh); }
   }
@@ -242,14 +244,57 @@ export class UI {
     $('btnNext').textContent = gameOver ? 'Start over' : `Day ${r.day + 1} ▶`;
   }
 
-  garage(save, previewId) {
+  garage(save, previewId, mode = 'bikes', customDraft = '') {
     const owned = save.ownedBikes || ['kapchai110'];
+    const ownedPlates = save.ownedPlates || [DEFAULT_PLATE];
+    const curPlate = save.plate || DEFAULT_PLATE;
     const sp = getBikeSpecs(save, previewId);
     const b = sp.def;
     const isOwned = owned.includes(b.id);
     const isEquipped = save.bike === b.id;
 
-    $('garCash').textContent = `Savings: ${rm(save.cash)} · Fuel: ${save.fuel.toFixed(1)}/${getBikeSpecs(save).tank.toFixed(1)}L`;
+    $('gModeBikes').classList.toggle('sel', mode === 'bikes');
+    $('gModePlates').classList.toggle('sel', mode === 'plates');
+    $('garCash').textContent = `Savings: ${rm(save.cash)} · Plate: ${curPlate}`;
+
+    if (mode === 'plates') {
+      const draft = sanitizePlate(customDraft);
+      const draftOwned = draft.length >= 2 && ownedPlates.includes(draft);
+      const draftCost = customPlatePrice(draft);
+      $('garagePreviewHint').textContent = `🪪 Rear 3D Plate Preview: ${draft.length >= 2 ? draft : curPlate}`;
+      $('garBikes').innerHTML = '';
+
+      const allPlates = [...PLATES];
+      for (const p of ownedPlates) {
+        if (!allPlates.some(x => x.p === p)) allPlates.unshift({ p, tag: 'Custom JPJ plate', price: 0 });
+      }
+      const cards = allPlates.map((item) => {
+        const ow = ownedPlates.includes(item.p), eq = curPlate === item.p;
+        let btn = '';
+        if (eq) btn = `<button class="upgBtn" disabled>✔ Active</button>`;
+        else if (ow) btn = `<button class="upgBtn" data-pequip="${item.p}">Equip</button>`;
+        else btn = `<button class="upgBtn" data-pbuy="${item.p}" ${save.cash >= item.price ? '' : 'disabled'}>${rm(item.price)}</button>`;
+        return `<div class="plateCard ${eq ? 'eq' : ''}">
+          <div><span class="jpjBadge">${item.p}</span><div class="plateMeta">${item.tag}</div></div>
+          ${btn}
+        </div>`;
+      }).join('');
+
+      let customBtn = '';
+      if (draft.length < 2) customBtn = `<button class="upgBtn" disabled>Type 2–9 chars</button>`;
+      else if (curPlate === draft) customBtn = `<button class="upgBtn" disabled>✔ Active</button>`;
+      else if (draftOwned) customBtn = `<button class="upgBtn" data-pequip="${draft}">Equip ${draft}</button>`;
+      else customBtn = `<button class="upgBtn" id="btnBuyCustomPlate" data-pcustom="1" ${save.cash >= draftCost ? '' : 'disabled'}>Buy · ${rm(draftCost)}</button>`;
+
+      $('garDetail').innerHTML = `<div class="plateCustom">
+          <input id="inpCustomPlate" class="plateInput" type="text" maxlength="9" placeholder="CUSTOM (e.g. MLK 77)" value="${draft}" />
+          ${customBtn}
+          <div style="width:100%;font-size:10px;opacity:.75">JPJ pricing: 3–4 digits RM40 · 2 digits RM95 · 1 digit / pure letters RM180</div>
+        </div>
+        <div class="plateGrid">${cards}</div>`;
+      return;
+    }
+
     $('garagePreviewHint').textContent = `🛵 ${b.name}${isEquipped ? ' (Equipped)' : isOwned ? ' (Owned)' : ` (${rm(b.price)})`}`;
 
     $('garBikes').innerHTML = BIKES.map((m) => {

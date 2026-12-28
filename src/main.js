@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CFG, UPGRADES, getBikeDef, getBikeSpecs } from './config.js';
+import { CFG, UPGRADES, PLATES, DEFAULT_PLATE, sanitizePlate, customPlatePrice, getBikeDef, getBikeSpecs } from './config.js';
 import { RoadGraph, segDist2 } from './graph.js';
 import { World, makeTextSprite } from './world.js';
 import { Bike } from './bike.js';
@@ -17,6 +17,7 @@ const defaultSave = () => ({
   day: 1, cash: CFG.START_CASH, fuel: CFG.START_FUEL, rating: 0, ratingN: 0, best: 0,
   bike: 'kapchai110', ownedBikes: ['kapchai110'],
   upgrades: { kapchai110: { fuel: 0, speed: 0, handling: 0 } },
+  plate: DEFAULT_PLATE, ownedPlates: [DEFAULT_PLATE],
 });
 const loadSave = () => {
   try {
@@ -25,12 +26,15 @@ const loadSave = () => {
     if (!Array.isArray(s.ownedBikes) || !s.ownedBikes.length) s.ownedBikes = ['kapchai110'];
     if (!s.ownedBikes.includes(s.bike)) s.bike = s.ownedBikes[0];
     s.upgrades = { kapchai110: { fuel: 0, speed: 0, handling: 0 }, ...(raw.upgrades || {}) };
+    if (!Array.isArray(s.ownedPlates) || !s.ownedPlates.length) s.ownedPlates = [DEFAULT_PLATE];
+    if (!s.ownedPlates.includes(s.plate)) s.plate = s.ownedPlates[0];
     return s;
   } catch { return defaultSave(); }
 };
 const writeSave = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify(s));
-const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic' }; } })();
+const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', hornMode: 'push', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', hornMode: 'push' }; } })();
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+if (settings.hornMode !== 'push' && settings.hornMode !== 'toggle') settings.hornMode = 'push';
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (!localStorage.getItem(SETTINGS_KEY) && isTouch) settings.quality = 'low';
 const CAM_MODES = [
@@ -82,13 +86,20 @@ const tick = () => new Promise(r => setTimeout(r, 16));
 
 // ---------------- game ----------------
 const game = {
-  state: 'loading', shift: null, route: null, routeT: 0, shake: 0, previewBike: 'kapchai110',
+  state: 'loading', shift: null, route: null, routeT: 0, shake: 0,
+  previewBike: 'kapchai110', garageMode: 'bikes', customPlateDraft: '',
   toast: (m, k) => game.ui && game.ui.toast(m, k),
   onOffer: () => { if (navigator.vibrate) navigator.vibrate(30); game.sfx._tone(1046, 0.08, 'sine', 0.12); },
   onNav: () => { game.routeDirty = true; game.markersDirty = true; },
   openMap: () => { if (game.state !== 'play') return; game.state = 'map'; show('scrMap'); game.ui.bigmap(game.bike, game.routePts); },
   onGarageClick,
+  onGarageInput,
 };
+
+function setHorn(on) {
+  if (game.bike) game.bike.honking = !!on;
+  if (game.sfx) game.sfx.setHorn(!!on);
+}
 
 async function boot() {
   resize(); applyQuality();
@@ -100,11 +111,20 @@ async function boot() {
   setLoad(0.7, 'Building shophouses & streets…'); await tick();
   game.world = new World(data, scene, game.graph);
   setLoad(0.9, 'Starting engine…'); await tick();
-  game.bike = new Bike(scene, game.world, getBikeSpecs(loadSave()));
+  const initSave = loadSave();
+  game.bike = new Bike(scene, game.world, getBikeSpecs(initSave), initSave.plate);
   game.traffic = new Traffic(scene, game.graph);
   game.sfx = new Sfx(); game.sfx.setMuted(!settings.sound);
   game.input = new Input(
-    () => { game.sfx.horn(); },
+    (down) => {
+      if (game.state !== 'play') { setHorn(false); return; }
+      game.sfx.unlock();
+      if (settings.hornMode === 'toggle') {
+        if (down) setHorn(!game.bike.honking);
+      } else {
+        setHorn(down);
+      }
+    },
     () => {
       if (game.state !== 'play' || !game.shift) return;
       if (game.bike.triggerWheelie(game.shift.fuel > 0)) game.sfx.wheelie();
@@ -297,9 +317,10 @@ function updateCamera(dt, snap = false) {
   if (inGarage) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     const rx = -fz, rz = fx;
-    camera.position.set(b.x - fx * 2.15 + rx * 0.55, 1.15, b.z - fz * 2.15 + rz * 0.55);
+    const dist = game.garageMode === 'plates' ? 1.75 : 2.15;
+    camera.position.set(b.x - fx * dist + rx * 0.52, game.garageMode === 'plates' ? 0.92 : 1.15, b.z - fz * dist + rz * 0.52);
     camera.up.set(0, 1, 0);
-    camera.lookAt(b.x + rx * 0.68, 0.58, b.z + rz * 0.68); // frame bike on open left side
+    camera.lookAt(b.x + rx * 0.65, 0.56, b.z + rz * 0.65); // frame bike/plate on open left side
     if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); }
     return;
   }
@@ -365,12 +386,14 @@ function updateCamera(dt, snap = false) {
 // ---------------- screens & garage ----------------
 function titleScreen() {
   game.state = 'title';
+  setHorn(false);
   $('hud').classList.add('hidden');
   const s = loadSave();
   const sp = getBikeSpecs(s);
   game.bike.applySpecs(sp);
+  game.bike.setPlate(s.plate);
   const exp = CFG.DAILY_EXPENSES_BASE + CFG.DAILY_EXPENSES_STEP * (s.day - 1);
-  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Bike <b>${sp.name}</b> · Fuel <b>${Math.min(sp.tank, s.fuel).toFixed(1)}/${sp.tank.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
+  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Bike <b>${sp.name}</b> [<b>${s.plate}</b>] · Fuel <b>${Math.min(sp.tank, s.fuel).toFixed(1)}/${sp.tank.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
     <div>Today's bills at 5pm: <b>${rm(exp)}</b> (rent share, bike loan, makan) + bike repairs</div>
     <div style="opacity:.75">Shift 11:00 – 17:00 in Bandar Melaka (9 min) · Surge 12:00 – 14:00${s.best ? ` · Best savings ${rm(s.best)}` : ''}</div>`;
   show('scrTitle');
@@ -380,21 +403,87 @@ function openGarage() {
   game.sfx.unlock();
   const s = loadSave();
   game.previewBike = s.bike;
+  game.garageMode = 'bikes';
+  game.customPlateDraft = '';
   game.bike.applySpecs(getBikeSpecs(s, s.bike));
+  game.bike.setPlate(s.plate);
   game.state = 'garage';
   camYaw = game.bike.heading + 2.3;
   $('hud').classList.add('hidden');
-  game.ui.garage(s, s.bike);
+  game.ui.garage(s, s.bike, game.garageMode, game.customPlateDraft);
   show('scrGarage');
+}
+
+function onGarageInput(e) {
+  if (e.target.id !== 'inpCustomPlate') return;
+  const clean = sanitizePlate(e.target.value);
+  game.customPlateDraft = clean;
+  if (e.target.value !== clean) e.target.value = clean;
+  const s = loadSave();
+  game.bike.setPlate(clean.length >= 2 ? clean : s.plate);
+  const btn = $('btnBuyCustomPlate') || e.target.parentElement.querySelector('button');
+  if (btn) {
+    const owned = s.ownedPlates || [DEFAULT_PLATE];
+    if (clean.length < 2) {
+      btn.textContent = 'Type 2–9 chars'; btn.disabled = true; btn.removeAttribute('data-pequip'); btn.removeAttribute('data-pcustom');
+    } else if (s.plate === clean) {
+      btn.textContent = '✔ Active'; btn.disabled = true; btn.removeAttribute('data-pequip'); btn.removeAttribute('data-pcustom');
+    } else if (owned.includes(clean)) {
+      btn.textContent = `Equip ${clean}`; btn.disabled = false; btn.dataset.pequip = clean; btn.removeAttribute('data-pcustom');
+    } else {
+      const cost = customPlatePrice(clean);
+      btn.textContent = `Buy · ${rm(cost)}`; btn.disabled = s.cash < cost; btn.dataset.pcustom = '1'; btn.removeAttribute('data-pequip');
+    }
+  }
+  $('garagePreviewHint').textContent = `🪪 Rear 3D Plate Preview: ${clean.length >= 2 ? clean : s.plate}`;
 }
 
 function onGarageClick(e) {
   const btn = e.target.closest('button'); if (!btn) return;
   const s = loadSave();
+  if (btn.dataset.gmode) {
+    game.garageMode = btn.dataset.gmode;
+    if (game.garageMode === 'plates') {
+      camYaw = game.bike.heading; // rotate behind the bike to show the rear JPJ plate
+    } else {
+      game.bike.setPlate(s.plate);
+      camYaw = game.bike.heading + 2.3;
+    }
+    game.ui.garage(s, game.previewBike, game.garageMode, game.customPlateDraft);
+    return;
+  }
+  if (btn.dataset.pbuy || btn.dataset.pcustom) {
+    const plate = btn.dataset.pcustom ? sanitizePlate(game.customPlateDraft) : btn.dataset.pbuy;
+    if (plate.length < 2) return;
+    const owned = s.ownedPlates || [DEFAULT_PLATE];
+    if (owned.includes(plate)) return;
+    const price = btn.dataset.pcustom ? customPlatePrice(plate) : (PLATES.find(x => x.p === plate)?.price ?? 0);
+    if (s.cash < price) { game.sfx.bad(); return; }
+    s.cash = +(s.cash - price).toFixed(2);
+    owned.push(plate);
+    s.ownedPlates = owned;
+    s.plate = plate;
+    writeSave(s);
+    game.customPlateDraft = '';
+    game.bike.setPlate(plate);
+    game.sfx.coin();
+    game.ui.garage(s, game.previewBike, game.garageMode, '');
+    return;
+  }
+  if (btn.dataset.pequip) {
+    const plate = btn.dataset.pequip;
+    if (!(s.ownedPlates || [DEFAULT_PLATE]).includes(plate)) return;
+    s.plate = plate;
+    writeSave(s);
+    game.bike.setPlate(plate);
+    game.sfx.pickup();
+    game.ui.garage(s, game.previewBike, game.garageMode, game.customPlateDraft);
+    return;
+  }
   if (btn.dataset.gtab) {
     game.previewBike = btn.dataset.gtab;
     game.bike.applySpecs(getBikeSpecs(s, game.previewBike));
-    game.ui.garage(s, game.previewBike);
+    game.ui.garage(s, game.previewBike, game.garageMode, game.customPlateDraft);
     return;
   }
   if (btn.dataset.gbuy) {
@@ -410,7 +499,7 @@ function onGarageClick(e) {
     game.previewBike = id;
     game.bike.applySpecs(sp);
     game.sfx.coin();
-    game.ui.garage(s, id);
+    game.ui.garage(s, id, game.garageMode, game.customPlateDraft);
     return;
   }
   if (btn.dataset.gequip) {
@@ -423,7 +512,7 @@ function onGarageClick(e) {
     game.previewBike = id;
     game.bike.applySpecs(sp);
     game.sfx.pickup();
-    game.ui.garage(s, id);
+    game.ui.garage(s, id, game.garageMode, game.customPlateDraft);
     return;
   }
   if (btn.dataset.gupg) {
@@ -440,7 +529,7 @@ function onGarageClick(e) {
     writeSave(s);
     game.bike.applySpecs(sp);
     game.sfx.coin();
-    game.ui.garage(s, id);
+    game.ui.garage(s, id, game.garageMode, game.customPlateDraft);
     return;
   }
   if (btn.dataset.gfuel) {
@@ -453,7 +542,7 @@ function onGarageClick(e) {
       s.cash = Math.max(0, +(s.cash - cost).toFixed(2));
       writeSave(s);
       game.sfx.fuel();
-      game.ui.garage(s, game.previewBike);
+      game.ui.garage(s, game.previewBike, game.garageMode, game.customPlateDraft);
     }
   }
 }
@@ -465,6 +554,8 @@ function startShift() {
   game.save = s;
   const sp = getBikeSpecs(s);
   game.bike.applySpecs(sp);
+  game.bike.setPlate(s.plate);
+  setHorn(false);
   game.shift = new Shift(game, s);
   game.routePts = null; routeMesh.visible = false;
   placeAtSpawn();
@@ -474,7 +565,7 @@ function startShift() {
   show(null);
   game.state = 'play';
   snapCamera();
-  game.toast(`Day ${s.day} (${sp.name}): Selamat pagi! Accept orders on your phone 📱`, 'info');
+  game.toast(`Day ${s.day} (${sp.name} · ${s.plate}): Selamat pagi! 📱`, 'info');
 }
 
 function endShift() {
@@ -483,6 +574,7 @@ function endShift() {
   const s = game.save;
   const bankrupt = r.after < 0;
   game.state = 'summary';
+  setHorn(false);
   game.sfx.engine(0, 0, false);
   game.ui.summary(r, bankrupt);
   if (bankrupt) {
@@ -507,16 +599,23 @@ $('btnSumGarage').onclick = openGarage;
 $('btnGarDone').onclick = () => titleScreen();
 $('btnHow').onclick = () => show('scrHow');
 $('btnHowBack').onclick = () => titleScreen();
-$('btnNew').onclick = () => { if (confirm('Start a new career? Your savings and bikes will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
+$('btnNew').onclick = () => { if (confirm('Start a new career? Your savings, bikes and plates will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
 $('btnNext').onclick = () => titleScreen();
-$('btnPause').onclick = () => { if (game.state === 'play') { game.state = 'pause'; show('scrPause'); game.sfx.engine(0, 0, false); } };
+$('btnPause').onclick = () => { if (game.state === 'play') { game.state = 'pause'; setHorn(false); show('scrPause'); game.sfx.engine(0, 0, false); } };
 $('btnResume').onclick = () => { game.state = 'play'; show(null); snapCamera(); };
 $('btnQuit').onclick = () => { show(null); endShift(); };
 $('btnCam').onclick = () => cycleCamera(true);
 $('btnCamPause').onclick = () => cycleCamera(false);
+$('btnHornMode').onclick = () => {
+  settings.hornMode = settings.hornMode === 'push' ? 'toggle' : 'push';
+  saveSettings();
+  setHorn(false);
+  $('btnHornMode').textContent = `Horn: ${settings.hornMode === 'toggle' ? 'Toggle (On/Off)' : 'Push (Hold)'}`;
+};
 $('btnQuality').onclick = () => { settings.quality = settings.quality === 'high' ? 'low' : 'high'; saveSettings(); applyQuality(); };
 $('btnTilt').onclick = () => { settings.tilt = !settings.tilt; saveSettings(); game.input.enableTilt(settings.tilt); $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`; };
 $('btnSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); game.sfx.setMuted(!settings.sound); $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`; };
+$('btnHornMode').textContent = `Horn: ${settings.hornMode === 'toggle' ? 'Toggle (On/Off)' : 'Push (Hold)'}`;
 $('btnTilt').textContent = `Tilt steering: ${settings.tilt ? 'On' : 'Off'}`;
 $('btnSound').textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
 applyCameraUI();

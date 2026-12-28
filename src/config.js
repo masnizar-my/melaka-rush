@@ -192,3 +192,31 @@ export const FUEL_BRANDS = {
   Caltex: { n: 'Kaltex', c: 0xe2231a },
   Five: { n: 'Lima', c: 0xff6600 },
 };
+
+export const DEFAULT_PLATE = 'MCG 4821';
+
+export const PLATES = [
+  { p: 'MCG 4821', tag: 'Stock Melaka registration', price: 0 },
+  { p: 'TAPAU 88', tag: 'King of Bungkus', price: 55 },
+  { p: 'LAJU 99', tag: 'Pecut Special', price: 65 },
+  { p: 'MKA 1511', tag: 'Heritage Melaka', price: 75 },
+  { p: 'PADU 1', tag: '5-Star Rider Legend', price: 120 },
+  { p: 'M 88', tag: 'Classic 2-Digit Melaka', price: 140 },
+  { p: 'BOSS 1', tag: 'Towkay Jalanan', price: 190 },
+  { p: 'MLK 1', tag: 'No. 1 Bandar Melaka VIP', price: 250 },
+];
+
+export function sanitizePlate(raw) {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 9);
+}
+
+export function customPlatePrice(text) {
+  const p = sanitizePlate(text);
+  if (p.length < 2) return 0;
+  const preset = PLATES.find(x => x.p === p);
+  if (preset) return preset.price;
+  const digits = (p.match(/\d/g) || []).length;
+  if (digits <= 1) return 180; // 1-digit Golden / pure-alpha VIP
+  if (digits === 2) return 95; // 2-digit Semi-VIP
+  return 40;                   // standard 3-4 digit custom plate
+}

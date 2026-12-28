@@ -1,10 +1,10 @@
 // Game tuning & economy. All money in Malaysian Ringgit (RM).
 export const CFG = {
   // ---- shift ----
-  SHIFT_SECONDS: 360,          // real seconds per shift
-  SHIFT_START_HOUR: 11,        // 11:00 -> 15:00 lunch shift
-  SHIFT_HOURS: 4,
-  SURGE_FROM: 12, SURGE_TO: 13.5, SURGE_MULT: 1.35,
+  SHIFT_SECONDS: 540,          // 9 real minutes per shift (was 6 min)
+  SHIFT_START_HOUR: 11,        // 11:00 -> 17:00 lunch + tea shift
+  SHIFT_HOURS: 6,
+  SURGE_FROM: 12, SURGE_TO: 14, SURGE_MULT: 1.35,
 
   // ---- wallet ----
   START_CASH: 60,
@@ -15,7 +15,7 @@ export const CFG = {
 
   // ---- fuel ----
   FUEL_PRICE: 1.99,            // RON95 (BUDI95) per litre
-  TANK: 4.0,                   // litres (kapchai class)
+  TANK: 4.0,                   // default litres (kapchai class)
   FUEL_PER_M: 1 / 6000,        // litres per metre at cruise (game-scaled)
   FUEL_IDLE: 0.0006,           // litres per second idling
   BOOST_FUEL_MULT: 1.8,
@@ -34,18 +34,148 @@ export const CFG = {
   DEADLINE_SLACK: 35,          // seconds
   WAIT_AT_RESTAURANT: 1.2,     // seconds to grab the bag
 
-  // ---- bike ----
+  // ---- bike & wheelie ----
   MAX_SPEED: 22,               // m/s (~80 km/h)
   BOOST_SPEED: 30,
   OFFROAD_SPEED: 12,
   ACCEL: 9, BOOST_ACCEL: 15, BRAKE: 20, REVERSE_SPEED: 4,
   CRASH_SPEED: 10,
+  WHEELIE_DURATION: 3.5,       // seconds of wheelie speed burst
+  WHEELIE_COOLDOWN: 7.5,       // seconds after wheelie ends before next pop
+  WHEELIE_SPEED_MULT: 1.18,    // top speed multiplier above boostSpeed during wheelie
+  WHEELIE_ACCEL_MULT: 1.35,
 
   // ---- world ----
   GRID_CELL: 2,                // collision grid metres per cell
   TRAFFIC_CARS: 42,
   QUALITY: { low: { pr: 0.85, fog: 300 }, high: { pr: 1.5, fog: 440 } },
 };
+
+// Parody Malaysian delivery motorcycle lineup
+export const BIKES = [
+  {
+    id: 'kapchai110',
+    name: 'ExLima 110',
+    tag: 'Classic 110cc kapchai – frugal & reliable',
+    price: 0,
+    color: 0xd7263d,
+    accent: 0xf5f5f5,
+    wheelColor: 0x1a1a1a,
+    tank: 4.0,
+    maxSpeed: 22.0,
+    boostSpeed: 30.0,
+    accel: 9.0,
+    boostAccel: 15.0,
+    brake: 20.0,
+    handling: 1.00,
+    fuelMult: 1.00,
+    dmgMult: 1.00,
+    pitch: 1.00,
+  },
+  {
+    id: 'sukan150',
+    name: 'Ysuku 150R',
+    tag: '150cc sport moped – quick pickup & sharp turns',
+    price: 120,
+    color: 0x1565c0,
+    accent: 0x00e5ff,
+    wheelColor: 0xd4af37,
+    tank: 4.8,
+    maxSpeed: 25.5,
+    boostSpeed: 34.0,
+    accel: 11.5,
+    boostAccel: 18.0,
+    brake: 23.0,
+    handling: 1.14,
+    fuelMult: 1.06,
+    dmgMult: 0.95,
+    pitch: 1.12,
+  },
+  {
+    id: 'skuter155',
+    name: 'MaxiSkut 155',
+    tag: 'Touring maxi-scooter – huge tank & plush ride',
+    price: 190,
+    color: 0xf0ece1,
+    accent: 0xd4af37,
+    wheelColor: 0x263238,
+    tank: 7.2,
+    maxSpeed: 24.5,
+    boostSpeed: 32.5,
+    accel: 10.5,
+    boostAccel: 16.5,
+    brake: 24.5,
+    handling: 1.20,
+    fuelMult: 0.92,
+    dmgMult: 0.80,
+    pitch: 0.90,
+  },
+  {
+    id: 'super250',
+    name: 'Rimau 250',
+    tag: '250cc twin streetfighter – brutal speed & brakes',
+    price: 320,
+    color: 0x212121,
+    accent: 0xff6d00,
+    wheelColor: 0xff6d00,
+    tank: 10.0,
+    maxSpeed: 29.5,
+    boostSpeed: 39.0,
+    accel: 14.5,
+    boostAccel: 22.5,
+    brake: 27.5,
+    handling: 1.28,
+    fuelMult: 1.16,
+    dmgMult: 0.88,
+    pitch: 0.80,
+  },
+];
+
+export const UPGRADES = {
+  fuel: {
+    name: '⛽ Fuel Tank & EFI',
+    costs: [25, 50, 85],
+    desc: (lv) => `+${(lv * 0.8).toFixed(1)}L capacity, -${lv * 4}% fuel burn`,
+  },
+  speed: {
+    name: '⚡ Engine & Exhaust',
+    costs: [30, 60, 100],
+    desc: (lv) => `+${Math.round(lv * 1.8 * 3.6)} km/h top speed & faster pickup`,
+  },
+  handling: {
+    name: '🛞 Tyres, Shock & Brakes',
+    costs: [25, 50, 85],
+    desc: (lv) => `+${lv * 12}% corner grip & brakes, -${lv * 10}% crash shock`,
+  },
+};
+
+export function getBikeDef(id) {
+  return BIKES.find(b => b.id === id) || BIKES[0];
+}
+
+export function getBikeSpecs(save, bikeId = save?.bike) {
+  const b = getBikeDef(bikeId);
+  const u = (save?.upgrades && save.upgrades[b.id]) || { fuel: 0, speed: 0, handling: 0 };
+  const fl = u.fuel || 0, sl = u.speed || 0, hl = u.handling || 0;
+  const handling = b.handling + hl * 0.12;
+  return {
+    id: b.id,
+    name: b.name,
+    def: b,
+    levels: { fuel: fl, speed: sl, handling: hl },
+    tank: +(b.tank + fl * 0.8).toFixed(1),
+    maxSpeed: b.maxSpeed + sl * 1.8,
+    boostSpeed: b.boostSpeed + sl * 2.1,
+    offroadSpeed: CFG.OFFROAD_SPEED + sl * 0.8 + hl * 0.6,
+    accel: b.accel + sl * 1.4,
+    boostAccel: b.boostAccel + sl * 2.0,
+    brake: b.brake + hl * 3.5,
+    handling,
+    fuelMult: b.fuelMult * (1 - fl * 0.04),
+    dmgMult: b.dmgMult * (1 - hl * 0.10),
+    pitch: b.pitch,
+  };
+}
 
 export const BRAND = {
   name: 'GrabLah Food',

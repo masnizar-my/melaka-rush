@@ -23,22 +23,22 @@ export class Sfx {
     const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
   }
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.5; }
-  engine(speed, throttle, on) {
+  engine(speed, throttle, on, pitch = 1, wheelie = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, v = Math.abs(speed);
-    const tops = [6, 11, 16, 22, 40];          // m/s top of each gear
+    const tops = [6, 11, 16, 22, 42];          // m/s top of each gear
     let g = 0; while (g < 4 && v > tops[g]) g++;
     if (g !== this.gear - 1) { this.gear = g + 1; this.rpm -= 1500; }   // brief rpm drop on shift
     const lo = g ? tops[g - 1] * 0.7 : 0, ratio = Math.min(1, Math.max(0, (v - lo) / (tops[g] - lo)));
-    const target = 1700 + ratio * 4300 + throttle * 700;
+    const target = (1700 + ratio * 4300 + throttle * 700 + (wheelie ? 1100 : 0)) * pitch;
     this.rpm += (target - this.rpm) * 0.12;
     const fire = this.rpm / 120;                // 4-stroke single: one pulse per 2 revs
     this.lfo.frequency.setTargetAtTime(fire, t, 0.04);
     this.o1.frequency.setTargetAtTime(fire * 2.5, t, 0.04);
     this.o2.frequency.setTargetAtTime(fire * 1.25, t, 0.04);
-    this.lp.frequency.setTargetAtTime(380 + this.rpm * 0.18 + throttle * 250, t, 0.06);
+    this.lp.frequency.setTargetAtTime(380 + this.rpm * 0.18 + throttle * 250 + (wheelie ? 300 : 0), t, 0.06);
     this.lfoDepth.gain.setTargetAtTime(0.5 - throttle * 0.15, t, 0.1);
-    this.eg.gain.setTargetAtTime(on ? 0.05 + throttle * 0.035 + ratio * 0.02 : 0, t, 0.1);
+    this.eg.gain.setTargetAtTime(on ? 0.05 + throttle * 0.035 + ratio * 0.02 + (wheelie ? 0.025 : 0) : 0, t, 0.1);
   }
   _tone(freq, dur, type = 'sine', vol = 0.2, when = 0) {
     if (!this.ctx) return;
@@ -49,6 +49,7 @@ export class Sfx {
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   }
   horn() { this._tone(415, 0.35, 'square', 0.12); this._tone(523, 0.35, 'square', 0.1); }
+  wheelie() { [220, 310, 440].forEach((f, i) => this._tone(f, 0.14, 'sawtooth', 0.14, i * 0.045)); }
   coin() { [988, 1319, 1760].forEach((f, i) => this._tone(f, 0.18, 'triangle', 0.18, i * 0.07)); }
   pickup() { [660, 880].forEach((f, i) => this._tone(f, 0.15, 'triangle', 0.16, i * 0.08)); }
   bad() { [330, 220].forEach((f, i) => this._tone(f, 0.25, 'sawtooth', 0.12, i * 0.12)); }

@@ -46,6 +46,7 @@
       <div id="joy"><div id="joyKnob"></div><span class="hint">◀ STEER ▶</span></div>
       <div id="btns">
         <button data-btn="boost" class="b boost">PECUT<br><small>boost</small></button>
+        <button data-btn="wheelie" id="btnWheelie" class="b wheelie">PACAK<br><small id="vWheelie">wheelie</small></button>
         <button data-btn="horn" class="b horn">📯</button>
         <button data-btn="brake" class="b brake">BRAKE<br><small>/ reverse</small></button>
         <button data-btn="gas" class="b gas">GAS</button>
@@ -66,10 +67,26 @@
       <div id="titleInfo" class="card"></div>
       <div class="row">
         <button id="btnStart" class="big">▶ START SHIFT</button>
+        <button id="btnGarage" class="shopbtn">🔧 Garage &amp; Bikes</button>
         <button id="btnHow">How to play</button>
         <button id="btnNew" class="ghost">New game</button>
       </div>
       <div class="credit">Map data © OpenStreetMap contributors (ODbL). Fan-made parody – not affiliated with Grab.</div>
+    </div>
+
+    <div id="scrGarage" class="screen hidden">
+      <div id="garagePreviewHint">🛵 3D Preview</div>
+      <div class="card garage" id="garageCard">
+        <div class="garHead">
+          <div>
+            <h2>🔧 Bengkel Motor Melaka</h2>
+            <div id="garCash" class="garCash">Savings: RM60.00</div>
+          </div>
+          <button id="btnGarDone" class="big">✔ Done</button>
+        </div>
+        <div id="garBikes" class="garBikes"></div>
+        <div id="garDetail"></div>
+      </div>
     </div>
 
     <div id="scrHow" class="screen hidden">
@@ -80,10 +97,10 @@
           <li>Deliver to the 🟠 customer beam before the timer runs out. Follow the green GPS line &amp; arrow.</li>
           <li><b>CASH orders</b>: you pay the restaurant from your own cash, the customer pays you back + fee. No cash = can't take them!</li>
           <li><b>Cashless orders</b>: fee goes to your app wallet, paid out only at the end of the shift.</li>
-          <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station. Run dry = push or pay RM10 tow.</li>
-          <li><b>Crashes</b> damage the bike (repair bill at end of day) and the food. Drinks spill easily! Ruined food = no pay.</li>
-          <li>At the end of the day you pay rent, bike loan &amp; makan. Don't go into debt!</li>
-          <li>Controls: circular joystick = steer · GAS · BRAKE (hold to reverse) · PECUT = boost · 🎥 = camera (1st Person / Near / Far / Dynamic). Keyboard: arrows/WASD, Shift, Space, H, F, C.</li>
+          <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station.</li>
+          <li><b>Garage &amp; Upgrades</b>: visit 🔧 Garage between shifts to upgrade Fuel Tank, Speed &amp; Handling or buy faster motorcycles!</li>
+          <li><b>Wheelie Burst</b>: tap <b>PACAK</b> (key: E) to pop a wheelie for a high-speed burst!</li>
+          <li>Controls: circular joystick = steer · GAS · BRAKE · PECUT (boost) · PACAK (wheelie) · 🎥 = camera. Keys: WASD/Arrows, Shift, E, Space, H, F, C.</li>
         </ul>
         <button id="btnHowBack" class="big">OK, jom!</button>
       </div>
@@ -107,7 +124,10 @@
       <div class="card summary">
         <h2 id="sumTitle">End of Day</h2>
         <div id="sumBody"></div>
-        <button id="btnNext" class="big">Next day ▶</button>
+        <div class="row">
+          <button id="btnSumGarage" class="shopbtn">🔧 Garage &amp; Upgrades</button>
+          <button id="btnNext" class="big">Next day ▶</button>
+        </div>
       </div>
     </div>
 

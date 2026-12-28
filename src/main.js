@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG, UPGRADES, getBikeDef, getBikeSpecs } from './config.js';
 import { RoadGraph, segDist2 } from './graph.js';
 import { World, makeTextSprite } from './world.js';
 import { Bike } from './bike.js';
@@ -13,8 +13,21 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grablah-melaka-save-v1';
 const SETTINGS_KEY = 'grablah-melaka-settings-v1';
 
-const defaultSave = () => ({ day: 1, cash: CFG.START_CASH, fuel: CFG.START_FUEL, rating: 0, ratingN: 0, best: 0 });
-const loadSave = () => { try { return { ...defaultSave(), ...JSON.parse(localStorage.getItem(SAVE_KEY)) }; } catch { return defaultSave(); } };
+const defaultSave = () => ({
+  day: 1, cash: CFG.START_CASH, fuel: CFG.START_FUEL, rating: 0, ratingN: 0, best: 0,
+  bike: 'kapchai110', ownedBikes: ['kapchai110'],
+  upgrades: { kapchai110: { fuel: 0, speed: 0, handling: 0 } },
+});
+const loadSave = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY)) || {};
+    const s = { ...defaultSave(), ...raw };
+    if (!Array.isArray(s.ownedBikes) || !s.ownedBikes.length) s.ownedBikes = ['kapchai110'];
+    if (!s.ownedBikes.includes(s.bike)) s.bike = s.ownedBikes[0];
+    s.upgrades = { kapchai110: { fuel: 0, speed: 0, handling: 0 }, ...(raw.upgrades || {}) };
+    return s;
+  } catch { return defaultSave(); }
+};
 const writeSave = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify(s));
 const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic' }; } })();
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -69,11 +82,12 @@ const tick = () => new Promise(r => setTimeout(r, 16));
 
 // ---------------- game ----------------
 const game = {
-  state: 'loading', shift: null, route: null, routeT: 0, shake: 0,
+  state: 'loading', shift: null, route: null, routeT: 0, shake: 0, previewBike: 'kapchai110',
   toast: (m, k) => game.ui && game.ui.toast(m, k),
   onOffer: () => { if (navigator.vibrate) navigator.vibrate(30); game.sfx._tone(1046, 0.08, 'sine', 0.12); },
   onNav: () => { game.routeDirty = true; game.markersDirty = true; },
   openMap: () => { if (game.state !== 'play') return; game.state = 'map'; show('scrMap'); game.ui.bigmap(game.bike, game.routePts); },
+  onGarageClick,
 };
 
 async function boot() {
@@ -86,10 +100,16 @@ async function boot() {
   setLoad(0.7, 'Building shophouses & streets…'); await tick();
   game.world = new World(data, scene, game.graph);
   setLoad(0.9, 'Starting engine…'); await tick();
-  game.bike = new Bike(scene, game.world);
+  game.bike = new Bike(scene, game.world, getBikeSpecs(loadSave()));
   game.traffic = new Traffic(scene, game.graph);
   game.sfx = new Sfx(); game.sfx.setMuted(!settings.sound);
-  game.input = new Input(() => { game.sfx.horn(); });
+  game.input = new Input(
+    () => { game.sfx.horn(); },
+    () => {
+      if (game.state !== 'play' || !game.shift) return;
+      if (game.bike.triggerWheelie(game.shift.fuel > 0)) game.sfx.wheelie();
+    },
+  );
   game.input.enableTilt(settings.tilt);
   game.ui = new UI(game);
   buildMarkers();
@@ -237,7 +257,8 @@ let camBack = 2.4, camUp = 1.32;
 
 function updateCamera(dt, snap = false) {
   const b = game.bike;
-  const inMenu = game.state === 'title' || game.state === 'summary' || game.state === 'loading';
+  const inGarage = game.state === 'garage';
+  const inMenu = inGarage || game.state === 'title' || game.state === 'summary' || game.state === 'loading';
   const mode = inMenu ? 'near' : settings.camera;
   const sp = Math.abs(b.speed);
 
@@ -254,7 +275,7 @@ function updateCamera(dt, snap = false) {
     camYaw = b.heading;
     const lookYaw = b.heading - b.steerVis * 0.11;
     const lfx = Math.sin(lookYaw), lfz = Math.cos(lookYaw);
-    camLook.set(eyeX + lfx * 8, eyeY - 0.68 + b.wheelie * 1.5, eyeZ + lfz * 8);
+    camLook.set(eyeX + lfx * 8, eyeY - 0.68 + b.wheelie * 1.1, eyeZ + lfz * 8);
     camera.position.copy(camPos);
     if (game.shake > 0) {
       camera.position.x += (Math.random() - 0.5) * game.shake * 0.45;
@@ -273,6 +294,16 @@ function updateCamera(dt, snap = false) {
   }
 
   b.setFirstPerson(false);
+  if (inGarage) {
+    const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    const rx = -fz, rz = fx;
+    camera.position.set(b.x - fx * 2.15 + rx * 0.55, 1.15, b.z - fz * 2.15 + rz * 0.55);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(b.x + rx * 0.68, 0.58, b.z + rz * 0.68); // frame bike on open left side
+    if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); }
+    return;
+  }
+
   let yawRate = 4.5, targetBack = 2.4, targetUp = 1.32, lookAhead = 3.8, lookY = 0.92, fov = 58, targetSide = 0, roll = 0;
   if (mode === 'near') {
     yawRate = 6.0;
@@ -300,8 +331,10 @@ function updateCamera(dt, snap = false) {
     roll = b.steerVis * Math.min(0.12, sp * 0.005);
   }
 
-  let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : yawRate)));
+  if (!inMenu || snap) {
+    let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : yawRate)));
+  }
   const isDyn = mode === 'dynamic';
   const k = (!isDyn || snap) ? 1 : 1 - Math.exp(-dt * 6);
   camBack += (targetBack - camBack) * k;
@@ -310,7 +343,8 @@ function updateCamera(dt, snap = false) {
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const rx = -fz, rz = fx;
   camPos.set(b.x - fx * camBack + rx * camSide, camUp, b.z - fz * camBack + rz * camSide);
-  camLook.set(b.x + fx * lookAhead + rx * camSide * 0.6, lookY, b.z + fz * lookAhead + rz * camSide * 0.6);
+  camLook.set(b.x + fx * lookAhead + rx * camSide * 0.6, inMenu ? 0.65 : lookY, b.z + fz * lookAhead + rz * camSide * 0.6);
+  if (inMenu) camLook.set(b.x, 0.65, b.z);
   camera.position.copy(camPos);
   if (game.shake > 0) {
     camera.position.x += (Math.random() - 0.5) * game.shake; camera.position.y += (Math.random() - 0.5) * game.shake;
@@ -328,16 +362,100 @@ function updateCamera(dt, snap = false) {
   }
 }
 
-// ---------------- screens ----------------
+// ---------------- screens & garage ----------------
 function titleScreen() {
   game.state = 'title';
   $('hud').classList.add('hidden');
   const s = loadSave();
+  const sp = getBikeSpecs(s);
+  game.bike.applySpecs(sp);
   const exp = CFG.DAILY_EXPENSES_BASE + CFG.DAILY_EXPENSES_STEP * (s.day - 1);
-  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Fuel <b>${s.fuel.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
-    <div>Today's bills at 3pm: <b>${rm(exp)}</b> (rent share, bike loan, makan) + bike repairs</div>
-    <div style="opacity:.75">Lunch shift 11:00 – 15:00 in Bandar Melaka · Surge 12:00 – 13:30${s.best ? ` · Best savings ${rm(s.best)}` : ''}</div>`;
+  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Bike <b>${sp.name}</b> · Fuel <b>${Math.min(sp.tank, s.fuel).toFixed(1)}/${sp.tank.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
+    <div>Today's bills at 5pm: <b>${rm(exp)}</b> (rent share, bike loan, makan) + bike repairs</div>
+    <div style="opacity:.75">Shift 11:00 – 17:00 in Bandar Melaka (9 min) · Surge 12:00 – 14:00${s.best ? ` · Best savings ${rm(s.best)}` : ''}</div>`;
   show('scrTitle');
+}
+
+function openGarage() {
+  game.sfx.unlock();
+  const s = loadSave();
+  game.previewBike = s.bike;
+  game.bike.applySpecs(getBikeSpecs(s, s.bike));
+  game.state = 'garage';
+  camYaw = game.bike.heading + 2.3;
+  $('hud').classList.add('hidden');
+  game.ui.garage(s, s.bike);
+  show('scrGarage');
+}
+
+function onGarageClick(e) {
+  const btn = e.target.closest('button'); if (!btn) return;
+  const s = loadSave();
+  if (btn.dataset.gtab) {
+    game.previewBike = btn.dataset.gtab;
+    game.bike.applySpecs(getBikeSpecs(s, game.previewBike));
+    game.ui.garage(s, game.previewBike);
+    return;
+  }
+  if (btn.dataset.gbuy) {
+    const id = btn.dataset.gbuy, def = getBikeDef(id);
+    if (s.cash < def.price || s.ownedBikes.includes(id)) { game.sfx.bad(); return; }
+    s.cash = +(s.cash - def.price).toFixed(2);
+    s.ownedBikes.push(id);
+    s.upgrades[id] = s.upgrades[id] || { fuel: 0, speed: 0, handling: 0 };
+    s.bike = id;
+    const sp = getBikeSpecs(s, id);
+    s.fuel = Math.min(sp.tank, Math.max(s.fuel, +(sp.tank * 0.75).toFixed(1)));
+    writeSave(s);
+    game.previewBike = id;
+    game.bike.applySpecs(sp);
+    game.sfx.coin();
+    game.ui.garage(s, id);
+    return;
+  }
+  if (btn.dataset.gequip) {
+    const id = btn.dataset.gequip;
+    if (!s.ownedBikes.includes(id)) return;
+    s.bike = id;
+    const sp = getBikeSpecs(s, id);
+    s.fuel = Math.min(s.fuel, sp.tank);
+    writeSave(s);
+    game.previewBike = id;
+    game.bike.applySpecs(sp);
+    game.sfx.pickup();
+    game.ui.garage(s, id);
+    return;
+  }
+  if (btn.dataset.gupg) {
+    const key = btn.dataset.gupg, id = game.previewBike;
+    if (!s.ownedBikes.includes(id)) return;
+    const u = UPGRADES[key]; if (!u) return;
+    s.upgrades[id] = s.upgrades[id] || { fuel: 0, speed: 0, handling: 0 };
+    const lv = s.upgrades[id][key] || 0;
+    if (lv >= u.costs.length || s.cash < u.costs[lv]) { game.sfx.bad(); return; }
+    s.cash = +(s.cash - u.costs[lv]).toFixed(2);
+    s.upgrades[id][key] = lv + 1;
+    const sp = getBikeSpecs(s, id);
+    if (key === 'fuel' && s.bike === id) s.fuel = Math.min(sp.tank, +(s.fuel + 0.8).toFixed(2));
+    writeSave(s);
+    game.bike.applySpecs(sp);
+    game.sfx.coin();
+    game.ui.garage(s, id);
+    return;
+  }
+  if (btn.dataset.gfuel) {
+    const sp = getBikeSpecs(s);
+    const need = Math.max(0, sp.tank - s.fuel);
+    const litres = Math.min(need, s.cash / CFG.FUEL_PRICE);
+    const cost = +(litres * CFG.FUEL_PRICE).toFixed(2);
+    if (litres > 0.01) {
+      s.fuel = +(s.fuel + litres).toFixed(2);
+      s.cash = Math.max(0, +(s.cash - cost).toFixed(2));
+      writeSave(s);
+      game.sfx.fuel();
+      game.ui.garage(s, game.previewBike);
+    }
+  }
 }
 
 function startShift() {
@@ -345,6 +463,8 @@ function startShift() {
   goFullscreen();
   const s = loadSave();
   game.save = s;
+  const sp = getBikeSpecs(s);
+  game.bike.applySpecs(sp);
   game.shift = new Shift(game, s);
   game.routePts = null; routeMesh.visible = false;
   placeAtSpawn();
@@ -354,7 +474,7 @@ function startShift() {
   show(null);
   game.state = 'play';
   snapCamera();
-  game.toast(`Day ${s.day}: Selamat pagi! Accept orders on your phone 📱`, 'info');
+  game.toast(`Day ${s.day} (${sp.name}): Selamat pagi! Accept orders on your phone 📱`, 'info');
 }
 
 function endShift() {
@@ -369,7 +489,7 @@ function endShift() {
     const best = Math.max(s.best || 0, r.cashOnHand + r.payout);
     writeSave({ ...defaultSave(), best });
   } else {
-    writeSave({ day: s.day + 1, cash: r.after, fuel: sh.fuel, rating: sh.rating, ratingN: sh.ratingN, best: Math.max(s.best || 0, r.after) });
+    writeSave({ ...s, day: s.day + 1, cash: r.after, fuel: sh.fuel, rating: sh.rating, ratingN: sh.ratingN, best: Math.max(s.best || 0, r.after) });
   }
   show('scrSummary');
 }
@@ -382,9 +502,12 @@ function goFullscreen() {
 }
 
 $('btnStart').onclick = startShift;
+$('btnGarage').onclick = openGarage;
+$('btnSumGarage').onclick = openGarage;
+$('btnGarDone').onclick = () => titleScreen();
 $('btnHow').onclick = () => show('scrHow');
 $('btnHowBack').onclick = () => titleScreen();
-$('btnNew').onclick = () => { if (confirm('Start a new career? Your savings will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
+$('btnNew').onclick = () => { if (confirm('Start a new career? Your savings and bikes will be reset.')) { const b = loadSave().best; writeSave({ ...defaultSave(), best: b }); titleScreen(); } };
 $('btnNext').onclick = () => titleScreen();
 $('btnPause').onclick = () => { if (game.state === 'play') { game.state = 'pause'; show('scrPause'); game.sfx.engine(0, 0, false); } };
 $('btnResume').onclick = () => { game.state = 'play'; show(null); snapCamera(); };
@@ -413,7 +536,7 @@ $('action').addEventListener('click', (e) => {
     const amt = b.dataset.fuel === 'full' ? 999 : +b.dataset.fuel;
     const l = sh.buyFuel(amt);
     if (l > 0) { game.sfx.fuel(); game.toast(`⛽ +${l.toFixed(2)} L for ${rm(l * CFG.FUEL_PRICE)}`, 'info'); }
-    else game.toast(sh.fuel >= CFG.TANK - 0.01 ? 'Tank already full' : 'No cash for fuel!', 'warn');
+    else game.toast(sh.fuel >= sh.tank - 0.01 ? 'Tank already full' : 'No cash for fuel!', 'warn');
   }
   if (b.dataset.tow) {
     const st = nearestStation();
@@ -464,9 +587,10 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (game.state === 'play') step(dt);
-  else if (game.state === 'title' || game.state === 'summary') {
-    // idle orbit behind the bike on menus
-    camYaw += dt * 0.15; updateCamera(dt);
+  else if (game.state === 'title' || game.state === 'summary' || game.state === 'garage') {
+    // idle orbit around the 3D bike on menus & garage showcase
+    camYaw += dt * (game.state === 'garage' ? 0.55 : 0.25);
+    updateCamera(dt);
   }
   renderer.render(scene, camera);
 }
@@ -478,7 +602,10 @@ function step(dt) {
   const travelled = bike.update(dt, input, sh.fuel > 0);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
-  if (hit && hit.speed > 6) bike.events.push({ type: hit.speed > CFG.CRASH_SPEED ? 'crash' : 'bump', speed: hit.speed, car: true });
+  if (hit && hit.speed > 6) {
+    if (bike.wheelieLeft > 0) { bike.wheelieLeft = 0; bike.wheelieCd = CFG.WHEELIE_COOLDOWN; }
+    bike.events.push({ type: hit.speed > CFG.CRASH_SPEED ? 'crash' : 'bump', speed: hit.speed, car: true });
+  }
   for (const ev of bike.events) {
     if (ev.type === 'crash') {
       const r = sh.crash(ev.speed);
@@ -521,7 +648,7 @@ function step(dt) {
   // contextual actions: refuel / tow
   const st = nearestStation();
   if (st.d < 16 && Math.abs(bike.speed) < 2.5) {
-    const full = Math.max(0, (CFG.TANK - sh.fuel) * CFG.FUEL_PRICE);
+    const full = Math.max(0, (sh.tank - sh.fuel) * CFG.FUEL_PRICE);
     ui.action(`<span>⛽ ${st.name} · RON95 ${rm(CFG.FUEL_PRICE)}/L</span>
       <button class="fuelbtn" data-fuel="5">RM5</button><button class="fuelbtn" data-fuel="10">RM10</button>
       <button class="fuelbtn" data-fuel="full">Full ${rm(full)}</button>`);
@@ -529,7 +656,7 @@ function step(dt) {
     ui.action(`<span>⛽ Out of fuel! Nearest station ${Math.round(st.d)}m</span><button data-tow="1">🚚 Tow ${rm(CFG.TOW_COST)}</button>`);
   } else ui.action('');
 
-  sfx.engine(bike.speed, input.throttle, sh.fuel > 0);
+  sfx.engine(bike.speed, bike.wheelieLeft > 0 ? 1 : input.throttle, sh.fuel > 0, bike.specs.pitch, bike.wheelieLeft > 0);
   updateCamera(dt);
   ui.hud(sh, bike, dt);
   miniT -= dt; if (miniT <= 0) { miniT = 1 / 20; ui.minimap(bike, game.routePts); }

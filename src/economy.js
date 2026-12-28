@@ -1,5 +1,5 @@
 // Orders, wallet and shift logic: the "balance your budget" part of the game.
-import { CFG } from './config.js';
+import { CFG, getBikeSpecs } from './config.js';
 
 const MENU_RULES = [
   [/mcdonald/i, 'Big Mac Meal', 17.5], [/kfc/i, 'Snack Plate + Pepsi', 18.9, true],
@@ -30,10 +30,12 @@ let NEXT_ID = 1;
 export class Shift {
   constructor(game, save) {
     this.g = game;
+    this.specs = getBikeSpecs(save);
+    this.tank = this.specs.tank;
     this.day = save.day;
     this.cash = save.cash;
     this.startCash = save.cash;
-    this.fuel = save.fuel;
+    this.fuel = Math.min(this.tank, save.fuel);
     this.rating = save.rating; this.ratingN = save.ratingN;
     this.hp = 100;
     this.app = 0;
@@ -128,7 +130,10 @@ export class Shift {
     this.s.km += travelled / 1000;
     // fuel
     if (this.fuel > 0) {
-      const mult = (0.55 + 0.8 * input.throttle) * (input.boost && input.throttle > 0 ? CFG.BOOST_FUEL_MULT : 1);
+      const inW = bike.wheelieLeft > 0;
+      const effTh = inW ? 1 : input.throttle;
+      const boostM = (inW || (input.boost && effTh > 0)) ? CFG.BOOST_FUEL_MULT : 1;
+      const mult = (0.55 + 0.8 * effTh) * boostM * this.specs.fuelMult;
       this.fuel = Math.max(0, this.fuel - travelled * CFG.FUEL_PER_M * mult - CFG.FUEL_IDLE * dt);
       if (this.fuel === 0) this.g.toast('⛽ Minyak habis! Push to a station or call a tow.', 'bad');
       else if (this.fuel < 0.5 && !this._lowWarn) { this._lowWarn = true; this.g.toast('⛽ Fuel low! Tap ⛽ for nearest petrol station', 'warn'); }
@@ -222,11 +227,12 @@ export class Shift {
 
   crash(power) {
     this.s.crashes++;
-    const dmg = Math.min(30, (power - 5) * 1.6);
+    const dm = this.specs.dmgMult;
+    const dmg = Math.min(30, (power - 5) * 1.6 * dm);
     this.hp = Math.max(5, this.hp - dmg);
     let worst = 0;
     for (const o of this.active) if (o.state === 'toDrop') {
-      const loss = Math.min(60, (power - 4) * 3.2 * (o.fragile ? 1.8 : 1));
+      const loss = Math.min(60, (power - 4) * 3.2 * dm * (o.fragile ? 1.8 : 1));
       o.cond = Math.max(0, o.cond - loss); worst = Math.max(worst, loss);
     }
     return { dmg, worst };
@@ -234,7 +240,7 @@ export class Shift {
 
   // ---------- fuel & tow ----------
   buyFuel(rmAmount) {
-    const space = CFG.TANK - this.fuel;
+    const space = this.tank - this.fuel;
     let litres = Math.min(space, rmAmount / CFG.FUEL_PRICE);
     let cost = litres * CFG.FUEL_PRICE;
     if (cost > this.cash) { cost = Math.max(0, this.cash); litres = cost / CFG.FUEL_PRICE; }

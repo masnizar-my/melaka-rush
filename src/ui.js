@@ -1,5 +1,5 @@
-// DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary.
-import { CFG } from './config.js';
+// DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary, garage.
+import { CFG, BIKES, UPGRADES, getBikeSpecs } from './config.js';
 import { rm } from './economy.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ export class UI {
     $('phoneToggle').onclick = () => { $('phone').classList.toggle('min'); $('phoneToggle').textContent = $('phone').classList.contains('min') ? '+' : '–'; };
     $('phoneBody').addEventListener('click', (e) => this._phoneClick(e));
     $('mini').addEventListener('click', () => this.g.openMap());
+    $('garageCard').addEventListener('click', (e) => this.g.onGarageClick(e));
   }
 
   toast(msg, kind = 'info') {
@@ -31,7 +32,7 @@ export class UI {
     $('vCash').textContent = rm(sh.cash); $('vCash').style.color = sh.cash < 10 ? '#ffab91' : '';
     $('vApp').textContent = rm(sh.app);
     $('vFuelL').textContent = sh.fuel.toFixed(1) + 'L';
-    const f = sh.fuel / CFG.TANK;
+    const f = Math.min(1, sh.fuel / sh.tank);
     $('mFuel').style.width = (f * 100) + '%'; $('mFuel').style.background = f < 0.15 ? '#ff5252' : f < 0.3 ? '#ffb300' : '';
     $('sFuel').classList.toggle('fuelnav', !!sh.fuelNav);
     $('btnFuelNav').classList.toggle('fuelnav', !!sh.fuelNav);
@@ -39,6 +40,17 @@ export class UI {
     $('vRate').textContent = sh.ratingAvg.toFixed(1) + '★';
     $('surge').classList.toggle('hidden', !sh.surge);
     $('vSpeed').textContent = Math.round(Math.abs(bike.speed) * 3.6);
+    const wb = $('btnWheelie'), wv = $('vWheelie');
+    if (bike.wheelieLeft > 0) {
+      wb.classList.add('active'); wb.classList.remove('cd');
+      wv.textContent = bike.wheelieLeft.toFixed(1) + 's!';
+    } else if (bike.wheelieCd > 0) {
+      wb.classList.remove('active'); wb.classList.add('cd');
+      wv.textContent = Math.ceil(bike.wheelieCd) + 's';
+    } else {
+      wb.classList.remove('active', 'cd');
+      wv.textContent = 'wheelie';
+    }
     this._phoneT -= dt;
     if (this._phoneT <= 0) { this._phoneT = 0.25; this.phone(sh); }
   }
@@ -226,6 +238,72 @@ export class UI {
       ${row('Savings carried over', r.after, 'total')}
       ${row("Today's profit", r.profit)}
     </table></div>`;
+    $('btnSumGarage').classList.toggle('hidden', !!gameOver);
     $('btnNext').textContent = gameOver ? 'Start over' : `Day ${r.day + 1} ▶`;
+  }
+
+  garage(save, previewId) {
+    const owned = save.ownedBikes || ['kapchai110'];
+    const sp = getBikeSpecs(save, previewId);
+    const b = sp.def;
+    const isOwned = owned.includes(b.id);
+    const isEquipped = save.bike === b.id;
+
+    $('garCash').textContent = `Savings: ${rm(save.cash)} · Fuel: ${save.fuel.toFixed(1)}/${getBikeSpecs(save).tank.toFixed(1)}L`;
+    $('garagePreviewHint').textContent = `🛵 ${b.name}${isEquipped ? ' (Equipped)' : isOwned ? ' (Owned)' : ` (${rm(b.price)})`}`;
+
+    $('garBikes').innerHTML = BIKES.map((m) => {
+      const ow = owned.includes(m.id), eq = save.bike === m.id;
+      const badge = eq ? '✔ Equipped' : ow ? 'Owned' : rm(m.price);
+      return `<button class="garTab ${m.id === b.id ? 'sel' : ''}" data-gtab="${m.id}">${m.name}<small>${badge}</small></button>`;
+    }).join('');
+
+    let actionBtn = '';
+    if (isEquipped) {
+      const needL = Math.max(0, sp.tank - save.fuel);
+      const fillCost = +(needL * CFG.FUEL_PRICE).toFixed(2);
+      actionBtn = needL > 0.05
+        ? `<button class="upgBtn" data-gfuel="1" ${save.cash < 0.5 ? 'disabled' : ''}>⛽ Fill tank (${rm(Math.min(save.cash, fillCost))})</button>`
+        : `<button class="upgBtn" disabled>✔ Equipped · Tank Full</button>`;
+    } else if (isOwned) {
+      actionBtn = `<button class="upgBtn" data-gequip="${b.id}">🛵 Equip Bike</button>`;
+    } else {
+      const canBuy = save.cash >= b.price;
+      actionBtn = `<button class="upgBtn" data-gbuy="${b.id}" ${canBuy ? '' : 'disabled'}>Buy · ${rm(b.price)}</button>`;
+    }
+
+    const tankPct = Math.min(100, (sp.tank / 12.4) * 100);
+    const spdKmh = Math.round(sp.maxSpeed * 3.6);
+    const boostKmh = Math.round(sp.boostSpeed * 3.6);
+    const spdPct = Math.min(100, (sp.maxSpeed / 35) * 100);
+    const hndPct = Math.min(100, ((sp.handling - 0.85) / 0.8) * 100);
+
+    const upgRows = Object.entries(UPGRADES).map(([key, u]) => {
+      const lv = sp.levels[key] || 0;
+      const maxLv = u.costs.length;
+      const pips = Array.from({ length: maxLv }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      const cost = lv < maxLv ? u.costs[lv] : 0;
+      let btn = '';
+      if (!isOwned) btn = `<button class="upgBtn" disabled>Buy bike first</button>`;
+      else if (lv >= maxLv) btn = `<button class="upgBtn" disabled>MAX</button>`;
+      else btn = `<button class="upgBtn" data-gupg="${key}" ${save.cash >= cost ? '' : 'disabled'}>Upgrade · ${rm(cost)}</button>`;
+      return `<div class="upgRow">
+        <div><b>${u.name} <span class="upgPips">${pips}</span></b><small>${lv ? u.desc(lv) : 'Stock parts'} ${lv < maxLv ? `→ Next: ${u.desc(lv + 1)}` : ''}</small></div>
+        ${btn}
+      </div>`;
+    }).join('');
+
+    $('garDetail').innerHTML = `<div class="garInfo">
+        <div class="garTitleRow">
+          <div><b>${b.name}</b><div class="sub2">${b.tag}</div></div>
+          ${actionBtn}
+        </div>
+        <div class="garStats">
+          <span>⛽ Tank</span><div class="garBar"><div style="width:${tankPct}%"></div></div><b>${sp.tank.toFixed(1)} L</b>
+          <span>⚡ Speed</span><div class="garBar"><div style="width:${spdPct}%"></div></div><b>${spdKmh}/${boostKmh}</b>
+          <span>🛞 Handling</span><div class="garBar"><div style="width:${hndPct}%"></div></div><b>${Math.round(sp.handling * 100)}%</b>
+        </div>
+      </div>
+      <div class="upgList">${upgRows}</div>`;
   }
 }

@@ -73,14 +73,18 @@ button.ghost { background: transparent; }
 #joy { position: absolute; left: calc(22px + var(--safe-l)); bottom: 16px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, #0004 55%, #0008 100%); border: 3px solid #fff5; touch-action: none; }
 #joyKnob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #9cdcb5); box-shadow: 0 2px 8px #0008; }
 #joy .hint { position: absolute; bottom: 8px; width: 100%; text-align: center; font-size: 9px; opacity: .6; }
-#btns { position: absolute; right: calc(14px + var(--safe-r)); bottom: 14px; width: 210px; height: 170px; touch-action: none; }
+#btns { position: absolute; right: calc(14px + var(--safe-r)); bottom: 14px; width: 205px; height: 175px; touch-action: none; }
 .b { position: absolute; border-radius: 50%; font-weight: 900; padding: 0; line-height: 1; border: 3px solid #fff5; touch-action: none; }
-.b small { font-size: 9px; font-weight: 600; opacity: .8; }
+.b small { font-size: 9px; font-weight: 600; opacity: .85; }
 .b.down { filter: brightness(1.4); transform: scale(.94); }
-.b.gas { right: 0; bottom: 0; width: 100px; height: 100px; background: #00b14fcc; font-size: 20px; }
-.b.brake { right: 104px; bottom: 0; width: 78px; height: 78px; background: #d32f2fcc; font-size: 13px; }
-.b.boost { right: 6px; bottom: 108px; width: 64px; height: 64px; background: #ff9800cc; font-size: 11px; }
-.b.horn { right: 118px; bottom: 90px; width: 50px; height: 50px; background: #455a64cc; font-size: 20px; }
+.b.gas { right: 0; bottom: 0; width: 98px; height: 98px; background: #00b14fcc; font-size: 20px; }
+.b.brake { right: 106px; bottom: 0; width: 76px; height: 76px; background: #d32f2fcc; font-size: 13px; }
+.b.boost { right: 0; bottom: 106px; width: 64px; height: 64px; background: #ff9800cc; font-size: 11px; }
+.b.wheelie { right: 72px; bottom: 96px; width: 64px; height: 64px; background: #8e24aacc; font-size: 11px; }
+.b.wheelie.active { background: #d500f9ee; border-color: #fff; box-shadow: 0 0 14px #e040fb; }
+.b.wheelie.cd { background: #37474faa; opacity: .72; }
+.b.horn { right: 146px; bottom: 82px; width: 46px; height: 46px; background: #455a64cc; font-size: 18px; }
+button.shopbtn { background: #1565c0; border-color: #42a5f5; font-weight: 800; }
 
 /* ---------- screens ---------- */
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(circle at 50% 30%, #0b3b22ee, #050b08f5); padding: 12px; z-index: 10; overflow-y: auto; }
@@ -104,6 +108,37 @@ button.ghost { background: transparent; }
 .summary .neg { color: #ff8a80; } .summary .pos { color: #7CFFB0; }
 .summary .total td { font-size: 16px; border-top: 2px solid #7CFFB0; }
 .sumcols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+
+/* ---------- garage ---------- */
+#scrGarage { flex-direction: row; justify-content: flex-end; align-items: center; background: linear-gradient(90deg, rgba(5,11,8,.05) 0%, rgba(5,11,8,.35) 36%, rgba(5,11,8,.92) 50%); padding: 8px calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l)); }
+#garagePreviewHint { position: absolute; left: calc(16px + var(--safe-l)); bottom: 14px; background: var(--bg); padding: 5px 12px; border-radius: 10px; font-size: 12px; font-weight: 800; border: 1.5px solid #3d5247; pointer-events: none; }
+.card.garage { width: min(62vw, 540px); max-height: calc(100% - 8px); overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.garHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.garHead h2 { margin: 0; font-size: 18px; }
+.garHead .big { padding: 8px 16px; font-size: 15px; }
+.garCash { font-size: 13px; font-weight: 800; color: #ffd54f; }
+.garBikes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.garTab { padding: 6px 4px; border-radius: 10px; font-size: 11px; font-weight: 800; text-align: center; background: #19261f; border: 2px solid #2f4639; line-height: 1.2; }
+.garTab.sel { border-color: #7CFFB0; background: #1e3a2b; }
+.garTab small { display: block; font-weight: 600; font-size: 9px; opacity: .85; margin-top: 2px; }
+.garInfo { background: #15221b; border-radius: 11px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.garTitleRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.garTitleRow b { font-size: 15px; color: #fff; }
+.garTitleRow .sub2 { font-size: 11px; opacity: .8; }
+.garTitleRow button { padding: 6px 12px; font-weight: 800; font-size: 12px; white-space: nowrap; }
+.garStats { display: grid; grid-template-columns: 74px 1fr 56px; gap: 4px 8px; align-items: center; font-size: 11px; }
+.garBar { height: 7px; background: #2a3630; border-radius: 4px; overflow: hidden; }
+.garBar > div { height: 100%; background: linear-gradient(90deg, #00b14f, #7CFFB0); transition: width .2s; }
+.upgList { display: flex; flex-direction: column; gap: 5px; }
+.upgRow { background: #15221b; border-radius: 10px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+.upgRow b { display: block; font-size: 12px; }
+.upgRow small { opacity: .8; font-size: 10px; }
+.upgPips { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+.upgPips i { width: 10px; height: 6px; border-radius: 2px; background: #33443b; display: inline-block; }
+.upgPips i.on { background: #7CFFB0; }
+.upgBtn { padding: 6px 11px; font-size: 12px; font-weight: 800; background: var(--g); border-color: #22d36d; white-space: nowrap; }
+.upgBtn:disabled { background: #3a463f; border-color: #4f5e55; opacity: .65; cursor: default; }
+
 #scrMap { padding: 0; background: #000d; }
 #bigmap { max-width: 100%; max-height: 100%; touch-action: none; }
 .maphint { position: absolute; bottom: 8px; font-size: 12px; opacity: .7; }
@@ -115,6 +150,8 @@ button.ghost { background: transparent; }
   #mini { width: 104px; height: 104px; }
   #joy { width: 136px; height: 136px; }
   #joyKnob { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
-  #btns { transform: scale(.9); transform-origin: right bottom; }
+  #btns { transform: scale(.88); transform-origin: right bottom; }
   .stat { min-width: 54px; padding: 2px 7px; } .stat b { font-size: 13px; } .stat.bar { min-width: 70px; }
+  .card.garage { width: min(64vw, 520px); padding: 8px 11px; gap: 5px; }
+  .garHead h2 { font-size: 15px; }
 }

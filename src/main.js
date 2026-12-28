@@ -232,7 +232,8 @@ function cycleCamera(announce = true) {
   if (announce && game.ui && game.state === 'play') game.toast(`🎥 Camera: ${next.label}`, 'info');
 }
 
-function snapCamera() { camYaw = game.bike.heading; camSide = 0; updateCamera(1, true); }
+function snapCamera() { camYaw = game.bike.heading; camSide = 0; camBack = 2.4; camUp = 1.32; updateCamera(1, true); }
+let camBack = 2.4, camUp = 1.32;
 
 function updateCamera(dt, snap = false) {
   const b = game.bike;
@@ -264,35 +265,34 @@ function updateCamera(dt, snap = false) {
     const roll = leanA * 0.65;
     camera.up.set(brx * Math.sin(roll), Math.cos(roll), brz * Math.sin(roll));
     camera.lookAt(camLook);
-    const fov = 70 + Math.min(12, sp * 0.42);
-    if (snap || Math.abs(camera.fov - fov) > 0.1) {
-      camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 5);
+    if (camera.fov !== 70) {
+      camera.fov = 70;
       camera.updateProjectionMatrix();
     }
     return;
   }
 
   b.setFirstPerson(false);
-  let yawRate = 4.5, back = 3.0, up = 1.5, lookAhead = 4.0, lookY = 0.95, fov = 60, targetSide = 0, roll = 0;
+  let yawRate = 4.5, targetBack = 2.4, targetUp = 1.32, lookAhead = 3.8, lookY = 0.92, fov = 58, targetSide = 0, roll = 0;
   if (mode === 'near') {
     yawRate = 6.0;
-    back = 2.4 + sp * 0.015;
-    up = 1.32 + sp * 0.01;
+    targetBack = 2.4;
+    targetUp = 1.32;
     lookAhead = 3.8;
     lookY = 0.92 + b.wheelie * 0.3;
-    fov = 58 + Math.min(8, sp * 0.25);
+    fov = 58;
   } else if (mode === 'far') {
-    yawRate = 4.0;
-    back = 5.4 + sp * 0.03;
-    up = 2.65 + sp * 0.02;
+    yawRate = 4.5;
+    targetBack = 5.4;
+    targetUp = 2.65;
     lookAhead = 5.5;
     lookY = 1.15;
-    fov = 62 + Math.min(10, sp * 0.3);
+    fov = 62;
   } else {
-    // dynamic: tight & nimble at low speed, pulls out & banks at high speed / boost
+    // dynamic: tight & nimble at low speed, zooms out & banks at high speed / boost
     yawRate = 4.2 + Math.min(2.5, sp * 0.1);
-    back = 2.45 + sp * 0.085;
-    up = 1.35 + sp * 0.038;
+    targetBack = 2.4 + sp * 0.1;
+    targetUp = 1.32 + sp * 0.045;
     lookAhead = 3.8 + sp * 0.08;
     lookY = 0.92 + sp * 0.008 + b.wheelie * 0.35;
     fov = 58 + Math.min(24, sp * 0.8);
@@ -302,12 +302,14 @@ function updateCamera(dt, snap = false) {
 
   let dy = b.heading - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (snap ? 1 : Math.min(1, dt * (b.speed < -0.5 ? 1 : yawRate)));
-  camSide += (targetSide - camSide) * (snap ? 1 : Math.min(1, dt * 5));
+  const isDyn = mode === 'dynamic';
+  const k = (!isDyn || snap) ? 1 : 1 - Math.exp(-dt * 6);
+  camBack += (targetBack - camBack) * k;
+  camUp += (targetUp - camUp) * k;
+  camSide = isDyn ? camSide + (targetSide - camSide) * (snap ? 1 : Math.min(1, dt * 5)) : 0;
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
   const rx = -fz, rz = fx;
-  const tx = b.x - fx * back + rx * camSide, tz = b.z - fz * back + rz * camSide;
-  const k = snap ? 1 : 1 - Math.exp(-dt * 8);
-  camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (up - camPos.y) * k;
+  camPos.set(b.x - fx * camBack + rx * camSide, camUp, b.z - fz * camBack + rz * camSide);
   camLook.set(b.x + fx * lookAhead + rx * camSide * 0.6, lookY, b.z + fz * lookAhead + rz * camSide * 0.6);
   camera.position.copy(camPos);
   if (game.shake > 0) {
@@ -318,7 +320,9 @@ function updateCamera(dt, snap = false) {
   if (Math.abs(roll) > 0.001) camera.up.set(rx * Math.sin(roll), Math.cos(roll), rz * Math.sin(roll));
   else camera.up.set(0, 1, 0);
   camera.lookAt(camLook);
-  if (snap || Math.abs(camera.fov - fov) > 0.1) {
+  if (!isDyn) {
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  } else if (snap || Math.abs(camera.fov - fov) > 0.1) {
     camera.fov = snap ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 3.5);
     camera.updateProjectionMatrix();
   }

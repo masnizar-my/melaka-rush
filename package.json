@@ -7,13 +7,15 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
     "build": "vite build",
-    "map": "python3 tools/build_map.py"
+    "map": "python3 tools/build_map.py",
+    "start": "node server.js"
   },
   "keywords": [],
   "type": "module",
   "dependencies": {
     "@capacitor/android": "^6.2.4",
     "@capacitor/core": "^6.2.4",
+    "firebase": "^13.5.1",
     "three": "^0.170.0"
   },
   "devDependencies": {

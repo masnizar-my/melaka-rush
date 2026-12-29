@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection rider_saves (ID: userId) -> uid, day, cash, fuel, rating, ratingN, best, bike, ownedBikes, upgrades, plate, ownedPlates, totalDeliveries, totalKm, totalEarned, updatedAt
+// - Collection leaderboard (ID: userId) -> uid, displayName, photoURL, title (Member|Gold|Platinum|Ultimate), score, deliveries, rating, bestCash, bikeName, plate, day, updatedAt
+// Access Matrix:
+// - rider_saves/{userId}: get, create, update, delete -> owner only (request.auth.uid == userId)
+// - leaderboard/{userId}: get, list -> public (shared global leaderboard); create, update, delete -> owner only (request.auth.uid == userId)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUrl(url) {
+      return url is string && url.size() <= 1024 && (url == "" || url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidRiderSave(d, userId) {
+      return d.keys().hasAll(['uid', 'day', 'cash', 'fuel', 'bike', 'plate', 'updatedAt'])
+        && d.keys().hasOnly([
+          'uid', 'day', 'cash', 'fuel', 'rating', 'ratingN', 'best',
+          'bike', 'ownedBikes', 'upgrades', 'plate', 'ownedPlates',
+          'totalDeliveries', 'totalKm', 'totalEarned', 'updatedAt'
+        ])
+        && d.uid is string && d.uid == userId
+        && d.day is number && d.day >= 1 && d.day <= 9999
+        && d.cash is number && d.cash >= 0 && d.cash <= 10000000
+        && d.fuel is number && d.fuel >= 0 && d.fuel <= 50
+        && (!('rating' in d) || (d.rating is number && d.rating >= 0 && d.rating <= 1000000))
+        && (!('ratingN' in d) || (d.ratingN is number && d.ratingN >= 0 && d.ratingN <= 200000))
+        && (!('best' in d) || (d.best is number && d.best >= 0 && d.best <= 10000000))
+        && d.bike is string && d.bike.size() >= 1 && d.bike.size() <= 32
+        && (!('ownedBikes' in d) || (d.ownedBikes is list && d.ownedBikes.size() >= 1 && d.ownedBikes.size() <= 10))
+        && (!('upgrades' in d) || (d.upgrades is map && d.upgrades.size() <= 10))
+        && d.plate is string && d.plate.size() >= 2 && d.plate.size() <= 12
+        && (!('ownedPlates' in d) || (d.ownedPlates is list && d.ownedPlates.size() >= 1 && d.ownedPlates.size() <= 100))
+        && (!('totalDeliveries' in d) || (d.totalDeliveries is number && d.totalDeliveries >= 0 && d.totalDeliveries <= 1000000))
+        && (!('totalKm' in d) || (d.totalKm is number && d.totalKm >= 0 && d.totalKm <= 1000000))
+        && (!('totalEarned' in d) || (d.totalEarned is number && d.totalEarned >= 0 && d.totalEarned <= 10000000))
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(d, userId) {
+      return d.keys().hasAll([
+          'uid', 'displayName', 'title', 'score', 'deliveries',
+          'rating', 'bestCash', 'bikeName', 'plate', 'day', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'title', 'score', 'deliveries',
+          'rating', 'bestCash', 'bikeName', 'plate', 'day', 'updatedAt'
+        ])
+        && d.uid is string && d.uid == userId
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60
+        && (!('photoURL' in d) || isValidUrl(d.photoURL))
+        && d.title in ['Member', 'Gold', 'Platinum', 'Ultimate']
+        && d.score is number && d.score >= 0 && d.score <= 50000000
+        && d.deliveries is number && d.deliveries >= 0 && d.deliveries <= 1000000
+        && d.rating is number && d.rating >= 0 && d.rating <= 5
+        && d.bestCash is number && d.bestCash >= 0 && d.bestCash <= 10000000
+        && d.bikeName is string && d.bikeName.size() >= 1 && d.bikeName.size() <= 40
+        && d.plate is string && d.plate.size() >= 2 && d.plate.size() <= 12
+        && d.day is number && d.day >= 1 && d.day <= 9999
+        && d.updatedAt is timestamp;
+    }
+
+    match /rider_saves/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidRiderSave(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidRiderSave(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid;
+    }
+
+    match /leaderboard/{userId} {
+      allow get, list: if true;
+      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidLeaderboardEntry(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

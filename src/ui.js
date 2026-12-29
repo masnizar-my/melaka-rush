@@ -1,8 +1,14 @@
-// DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary, garage.
-import { CFG, BIKES, UPGRADES, PLATES, DEFAULT_PLATE, sanitizePlate, customPlatePrice, getBikeSpecs } from './config.js';
+// DOM HUD: stats bar, phone with orders, toasts, minimap, big map, summary, garage, auth, leaderboard.
+import { CFG, BIKES, UPGRADES, PLATES, DEFAULT_PLATE, RIDER_TITLES, sanitizePlate, customPlatePrice, getBikeSpecs, getRiderStats } from './config.js';
 import { rm } from './economy.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function tierBadge(id) {
+  const t = RIDER_TITLES.find((x) => x.id === id) || RIDER_TITLES[0];
+  return `<span class="tierBadge" style="color:${t.color};background:${t.bg}">${t.id}</span>`;
+}
 
 export class UI {
   constructor(game) {
@@ -350,5 +356,68 @@ export class UI {
         </div>
       </div>
       <div class="upgList">${upgRows}</div>`;
+  }
+
+  authBar(user, save, popupFallbackUrl = '') {
+    const st = getRiderStats(save);
+    const bar = $('authBar');
+    if (user) {
+      const av = user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer" />` : '';
+      bar.innerHTML = `${av}<span><b>${esc(user.displayName || 'Melaka Rider')}</b> · ${tierBadge(st.title.id)} <b>${st.score}</b> pts · ☁️ Cloud Synced</span>
+        <button id="btnSignOut" class="outbtn">Sign out</button>`;
+      $('btnSignOut').onclick = () => this.g.signOut();
+    } else {
+      const ext = popupFallbackUrl
+        ? ` <a class="extlink" href="${esc(popupFallbackUrl)}" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In</a>`
+        : '';
+      bar.innerHTML = `<span>${tierBadge(st.title.id)} <b>${st.score}</b> pts · Save progress &amp; rank globally:</span>
+        <button id="btnSignIn" class="googlebtn">G Sign in with Google</button>${ext}`;
+      $('btnSignIn').onclick = () => this.g.signIn();
+    }
+  }
+
+  leaderboard(entries, user, save, errMsg = '') {
+    const st = getRiderStats(save);
+    const nextTxt = st.nextTitle
+      ? `Next: <b>${st.nextTitle.id}</b> at ${st.nextTitle.min} pts (${Math.round(st.pct)}%)`
+      : 'MAX RANK REACHED!';
+    $('lbMyTier').innerHTML = `Your Rank: ${tierBadge(st.title.id)} <b>${st.title.sub}</b> · <b>${st.score}</b> pts · ${nextTxt}`;
+    $('lbTiers').innerHTML = RIDER_TITLES.map((t) => `
+      <div class="lbTierCard ${t.id === st.title.id ? 'cur' : ''}">
+        <div>${tierBadge(t.id)}</div>
+        <div style="margin-top:2px;font-weight:700">${t.min}+ pts</div>
+        <div style="opacity:.75">${t.sub}</div>
+      </div>`).join('');
+
+    const box = $('lbList');
+    if (errMsg) {
+      box.innerHTML = `<div class="empty">⚠️ ${esc(errMsg)}</div>`;
+      return;
+    }
+    if (!entries) {
+      box.innerHTML = '<div class="empty">Loading global leaderboard…</div>';
+      return;
+    }
+    if (!entries.length) {
+      box.innerHTML = '<div class="empty">No riders on the leaderboard yet. Sign in with Google &amp; finish a shift to claim #1!</div>';
+      return;
+    }
+    box.innerHTML = entries.map((e, i) => {
+      const me = user && e.uid === user.uid;
+      const av = e.photoURL
+        ? `<img src="${esc(e.photoURL)}" alt="" referrerpolicy="no-referrer" />`
+        : `<div class="av">🛵</div>`;
+      return `<div class="lbRow ${me ? 'me' : ''}">
+        <div class="rk">#${i + 1}</div>
+        ${av}
+        <div>
+          <div class="nm">${esc(e.displayName)} ${me ? '(You)' : ''}</div>
+          <div class="sub3">${esc(e.bikeName)} · ${esc(e.plate)} · Day ${e.day}</div>
+        </div>
+        <div>${tierBadge(e.title)}</div>
+        <div class="sub3" style="text-align:right">${e.deliveries} deliv<br>${Number(e.rating || 5).toFixed(1)}★</div>
+        <div class="sc">${e.score}<br><span style="font-size:9px;opacity:.75;color:#fff">pts</span></div>
+      </div>`;
+    }).join('');
   }
 }

@@ -220,3 +220,28 @@ export function customPlatePrice(text) {
   if (digits === 2) return 95; // 2-digit Semi-VIP
   return 40;                   // standard 3-4 digit custom plate
 }
+
+export const RIDER_TITLES = [
+  { id: 'Member', min: 0, color: '#b0bec5', bg: '#263238', sub: 'Pelatih Jalanan' },
+  { id: 'Gold', min: 600, color: '#ffd54f', bg: '#4a3800', sub: 'Penghantar Handal' },
+  { id: 'Platinum', min: 1800, color: '#4dd0e1', bg: '#003b44', sub: 'Otai Melaka' },
+  { id: 'Ultimate', min: 4000, color: '#ea80fc', bg: '#3e0052', sub: 'Raja Jalanan' },
+];
+
+export function getRiderStats(save) {
+  const deliveries = Math.max(0, Math.floor(save?.totalDeliveries || 0));
+  const earned = Math.max(0, Number(save?.totalEarned || 0));
+  const bestCash = Math.max(0, Number(save?.best || save?.cash || 0));
+  const ratingAvg = save?.ratingN ? +(save.rating / save.ratingN).toFixed(2) : 5.0;
+  const score = Math.round(deliveries * 50 + earned + bestCash + ratingAvg * 20);
+  let idx = 0;
+  for (let i = RIDER_TITLES.length - 1; i >= 0; i--) {
+    if (score >= RIDER_TITLES[i].min) { idx = i; break; }
+  }
+  const title = RIDER_TITLES[idx];
+  const nextTitle = RIDER_TITLES[idx + 1] || null;
+  const pct = nextTitle
+    ? Math.max(0, Math.min(100, ((score - title.min) / (nextTitle.min - title.min)) * 100))
+    : 100;
+  return { score, deliveries, earned, bestCash, ratingAvg, title, nextTitle, pct };
+}

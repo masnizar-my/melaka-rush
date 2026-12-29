@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "RiderSave": {
+      "title": "Rider Save",
+      "description": "Private per-user cloud save for GrabLah Food: Melaka Rush.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "day": { "type": "number" },
+        "cash": { "type": "number" },
+        "fuel": { "type": "number" },
+        "rating": { "type": "number" },
+        "ratingN": { "type": "number" },
+        "best": { "type": "number" },
+        "bike": { "type": "string", "maxLength": 32 },
+        "ownedBikes": { "type": "array" },
+        "upgrades": { "type": "object" },
+        "plate": { "type": "string", "maxLength": 12 },
+        "ownedPlates": { "type": "array" },
+        "totalDeliveries": { "type": "number" },
+        "totalKm": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "day", "cash", "fuel", "bike", "plate", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "Leaderboard Entry",
+      "description": "Public PII-free global leaderboard entry with performance-based rider title.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 1024 },
+        "title": { "type": "string", "enum": ["Member", "Gold", "Platinum", "Ultimate"] },
+        "score": { "type": "number" },
+        "deliveries": { "type": "number" },
+        "rating": { "type": "number" },
+        "bestCash": { "type": "number" },
+        "bikeName": { "type": "string", "maxLength": 40 },
+        "plate": { "type": "string", "maxLength": 12 },
+        "day": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "title", "score", "deliveries", "rating", "bestCash", "bikeName", "plate", "day", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rider_saves/{userId}": {
+      "schema": "RiderSave",
+      "description": "Private cloud save document owned by userId."
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Public shared global leaderboard entry owned by userId."
+    }
+  }
+}

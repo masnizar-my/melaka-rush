@@ -64,14 +64,33 @@
     <div id="scrTitle" class="screen hidden">
       <div class="logo"><span class="g">GrabLah</span> Food</div>
       <div class="sub">Melaka Rush 🛵</div>
+      <div id="authBar" class="authbar"></div>
       <div id="titleInfo" class="card"></div>
       <div class="row">
         <button id="btnStart" class="big">▶ START SHIFT</button>
         <button id="btnGarage" class="shopbtn">🔧 Garage &amp; Plates</button>
+        <button id="btnLeader" class="goldbtn">🏆 Leaderboard</button>
         <button id="btnHow">How to play</button>
         <button id="btnNew" class="ghost">New game</button>
       </div>
       <div class="credit">Map data © OpenStreetMap contributors (ODbL). Fan-made parody – not affiliated with Grab.</div>
+    </div>
+
+    <div id="scrLeader" class="screen hidden">
+      <div class="card leader">
+        <div class="garHead">
+          <div>
+            <h2>🏆 Global Rider Leaderboard</h2>
+            <div id="lbMyTier" class="lbMyTier"></div>
+          </div>
+          <div class="row">
+            <button id="btnLbRefresh" class="shopbtn">↻ Refresh</button>
+            <button id="btnLbClose" class="big">✔ Close</button>
+          </div>
+        </div>
+        <div id="lbTiers" class="lbTiers"></div>
+        <div id="lbList" class="lbList">Loading leaderboard…</div>
+      </div>
     </div>
 
     <div id="scrGarage" class="screen hidden">
@@ -103,6 +122,7 @@
           <li><b>Cashless orders</b>: fee goes to your app wallet, paid out only at the end of the shift.</li>
           <li><b>Fuel costs cash</b> (RON95 RM1.99/L). Tap the ⛽ fuel gauge or phone ⛽ button (key: F) to GPS-route to the nearest petrol station.</li>
           <li><b>Garage &amp; Plates</b>: visit 🔧 Garage between shifts to upgrade Fuel, Speed &amp; Handling, buy new motorcycles, or register a custom JPJ plate number!</li>
+          <li><b>Cloud Save &amp; Ranks</b>: Sign in with Google to save progress and climb the Global Leaderboard from <b>Member → Gold → Platinum → Ultimate</b>!</li>
           <li><b>Wheelie &amp; Horn</b>: tap <b>PACAK</b> (key: E) for a wheelie speed burst! 📯 horn clears slow cars ahead (switch Push vs Toggle in Pause menu).</li>
           <li>Controls: circular joystick = steer · GAS · BRAKE · PECUT · PACAK · 📯 · 🎥. Keys: WASD/Arrows, Shift, E, Space, H, F, C.</li>
         </ul>
@@ -131,6 +151,7 @@
         <div id="sumBody"></div>
         <div class="row">
           <button id="btnSumGarage" class="shopbtn">🔧 Garage &amp; Upgrades</button>
+          <button id="btnSumLeader" class="goldbtn">🏆 Leaderboard</button>
           <button id="btnNext" class="big">Next day ▶</button>
         </div>
       </div>

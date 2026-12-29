@@ -86,7 +86,29 @@ button.ghost { background: transparent; }
 .b.horn { right: 146px; bottom: 82px; width: 46px; height: 46px; background: #455a64cc; font-size: 18px; }
 .b.horn.active { background: #ffb300ee; border-color: #fff; box-shadow: 0 0 14px #ffd54f; }
 button.shopbtn { background: #1565c0; border-color: #42a5f5; font-weight: 800; }
+button.goldbtn { background: #7b5800; border-color: #ffd54f; color: #fff8e1; font-weight: 800; }
 input { user-select: text; -webkit-user-select: text; touch-action: manipulation; font: inherit; }
+
+/* ---------- auth & leaderboard ---------- */
+.authbar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; background: #0d1a13ee; border: 1.5px solid #2b4e3a; border-radius: 14px; padding: 6px 12px; font-size: 12px; max-width: 640px; width: 100%; }
+.authbar img { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #7CFFB0; object-fit: cover; }
+.authbar .googlebtn { background: #fff; color: #1f2937; border-color: #e5e7eb; font-weight: 800; padding: 6px 12px; font-size: 12px; }
+.authbar .outbtn { padding: 4px 10px; font-size: 11px; background: transparent; border-color: #455a64; }
+.authbar a.extlink { color: #7CFFB0; font-weight: 800; text-decoration: underline; }
+.tierBadge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; border: 1.5px solid currentColor; vertical-align: middle; }
+.card.leader { max-width: 700px; max-height: calc(100% - 10px); display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.lbMyTier { font-size: 12px; opacity: .9; margin-top: 2px; }
+.lbTiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.lbTierCard { background: #14221a; border: 1.5px solid #2b4034; border-radius: 10px; padding: 5px 7px; font-size: 10px; text-align: center; }
+.lbTierCard.cur { border-color: #7CFFB0; box-shadow: 0 0 0 1px #7CFFB0 inset; }
+.lbList { overflow-y: auto; max-height: 52vh; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+.lbRow { display: grid; grid-template-columns: 32px 28px 1fr auto auto auto; align-items: center; gap: 8px; background: #15221b; border-radius: 10px; padding: 6px 10px; font-size: 12px; border: 1px solid #23382c; }
+.lbRow.me { border-color: #7CFFB0; background: #1a3527; }
+.lbRow .rk { font-weight: 900; text-align: center; color: #ffd54f; }
+.lbRow img, .lbRow .av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: #263238; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.lbRow .nm { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbRow .sub3 { font-size: 10px; opacity: .78; }
+.lbRow .sc { font-weight: 900; color: #7CFFB0; text-align: right; }
 
 /* ---------- screens ---------- */
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(circle at 50% 30%, #0b3b22ee, #050b08f5); padding: 12px; z-index: 10; overflow-y: auto; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CFG, UPGRADES, PLATES, DEFAULT_PLATE, sanitizePlate, customPlatePrice, getBikeDef, getBikeSpecs } from './config.js';
+import { CFG, UPGRADES, PLATES, DEFAULT_PLATE, sanitizePlate, customPlatePrice, getBikeDef, getBikeSpecs, getRiderStats } from './config.js';
 import { RoadGraph, segDist2 } from './graph.js';
 import { World, makeTextSprite } from './world.js';
 import { Bike } from './bike.js';
@@ -7,7 +7,8 @@ import { Traffic } from './traffic.js';
 import { Sfx } from './audio.js';
 import { Input } from './input.js';
 import { Shift, rm } from './economy.js';
-import { UI } from './ui.js';
+import { UI, tierBadge } from './ui.js';
+import { subscribeAuth, signInGoogle, signOutGoogle, loadCloudSave, saveCloudProgress, fetchLeaderboard } from './cloud.js';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grablah-melaka-save-v1';
@@ -18,6 +19,7 @@ const defaultSave = () => ({
   bike: 'kapchai110', ownedBikes: ['kapchai110'],
   upgrades: { kapchai110: { fuel: 0, speed: 0, handling: 0 } },
   plate: DEFAULT_PLATE, ownedPlates: [DEFAULT_PLATE],
+  totalDeliveries: 0, totalKm: 0, totalEarned: 0,
 });
 const loadSave = () => {
   try {
@@ -31,7 +33,12 @@ const loadSave = () => {
     return s;
   } catch { return defaultSave(); }
 };
-const writeSave = (s) => localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+const writeSave = (s, syncCloud = true) => {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+  if (syncCloud && game.user) {
+    saveCloudProgress(game.user, s).catch((e) => console.warn('Cloud sync failed:', e?.message || e));
+  }
+};
 const settings = (() => { try { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', hornMode: 'push', ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { quality: 'high', tilt: false, sound: true, camera: 'dynamic', hornMode: 'push' }; } })();
 const saveSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 if (settings.hornMode !== 'push' && settings.hornMode !== 'toggle') settings.hornMode = 'push';
@@ -88,12 +95,30 @@ const tick = () => new Promise(r => setTimeout(r, 16));
 const game = {
   state: 'loading', shift: null, route: null, routeT: 0, shake: 0,
   previewBike: 'kapchai110', garageMode: 'bikes', customPlateDraft: '',
+  user: null, popupFallbackUrl: '', lbReturn: 'scrTitle',
   toast: (m, k) => game.ui && game.ui.toast(m, k),
   onOffer: () => { if (navigator.vibrate) navigator.vibrate(30); game.sfx._tone(1046, 0.08, 'sine', 0.12); },
   onNav: () => { game.routeDirty = true; game.markersDirty = true; },
   openMap: () => { if (game.state !== 'play') return; game.state = 'map'; show('scrMap'); game.ui.bigmap(game.bike, game.routePts); },
   onGarageClick,
   onGarageInput,
+  signIn: async () => {
+    try {
+      game.popupFallbackUrl = '';
+      await signInGoogle();
+    } catch (err) {
+      const code = err?.code || '';
+      if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/unauthorized-domain'].includes(code) || window.self !== window.top) {
+        game.popupFallbackUrl = window.location.href;
+        game.ui.authBar(game.user, loadSave(), game.popupFallbackUrl);
+      }
+      game.toast('Sign-in cancelled or blocked — use "Open in Browser to Sign In" if embedded', 'warn');
+    }
+  },
+  signOut: async () => {
+    await signOutGoogle();
+    game.toast('Signed out of Google', 'info');
+  },
 };
 
 function setHorn(on) {
@@ -132,6 +157,34 @@ async function boot() {
   );
   game.input.enableTilt(settings.tilt);
   game.ui = new UI(game);
+  subscribeAuth(async (user) => {
+    game.user = user;
+    if (user) {
+      game.popupFallbackUrl = '';
+      try {
+        const cloud = await loadCloudSave(user.uid);
+        const local = loadSave();
+        if (cloud) {
+          const cloudScore = getRiderStats(cloud).score;
+          const localScore = getRiderStats(local).score;
+          const useCloud = cloudScore > localScore || (cloudScore === localScore && (cloud.day || 1) >= local.day);
+          if (useCloud) {
+            const merged = { ...defaultSave(), ...cloud };
+            writeSave(merged, false);
+            game.toast(`☁️ Restored cloud save (Day ${merged.day})`, 'good');
+          } else {
+            await saveCloudProgress(user, local);
+          }
+        } else {
+          await saveCloudProgress(user, local);
+        }
+      } catch (err) {
+        console.warn('Auth cloud sync error:', err?.message || err);
+      }
+    }
+    if (game.state === 'title') titleScreen();
+    else if (game.ui) game.ui.authBar(game.user, loadSave(), game.popupFallbackUrl);
+  });
   buildMarkers();
   placeAtSpawn();
   setLoad(1, 'Siap!');
@@ -390,13 +443,29 @@ function titleScreen() {
   $('hud').classList.add('hidden');
   const s = loadSave();
   const sp = getBikeSpecs(s);
+  const st = getRiderStats(s);
   game.bike.applySpecs(sp);
   game.bike.setPlate(s.plate);
+  game.ui.authBar(game.user, s, game.popupFallbackUrl);
   const exp = CFG.DAILY_EXPENSES_BASE + CFG.DAILY_EXPENSES_STEP * (s.day - 1);
-  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · Savings <b>${rm(s.cash)}</b> · Bike <b>${sp.name}</b> [<b>${s.plate}</b>] · Fuel <b>${Math.min(sp.tank, s.fuel).toFixed(1)}/${sp.tank.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
+  $('titleInfo').innerHTML = `<div>Day <b>${s.day}</b> · ${tierBadge(st.title.id)} <b>${st.score}</b> pts · Savings <b>${rm(s.cash)}</b> · Bike <b>${sp.name}</b> [<b>${s.plate}</b>] · Fuel <b>${Math.min(sp.tank, s.fuel).toFixed(1)}/${sp.tank.toFixed(1)}L</b> · Rating <b>${(s.ratingN ? s.rating / s.ratingN : 5).toFixed(1)}★</b></div>
     <div>Today's bills at 5pm: <b>${rm(exp)}</b> (rent share, bike loan, makan) + bike repairs</div>
     <div style="opacity:.75">Shift 11:00 – 17:00 in Bandar Melaka (9 min) · Surge 12:00 – 14:00${s.best ? ` · Best savings ${rm(s.best)}` : ''}</div>`;
   show('scrTitle');
+}
+
+async function openLeaderboard(from = 'scrTitle') {
+  game.lbReturn = from;
+  game.state = 'leader';
+  const s = loadSave();
+  game.ui.leaderboard(null, game.user, s);
+  show('scrLeader');
+  try {
+    const entries = await fetchLeaderboard(25);
+    game.ui.leaderboard(entries, game.user, s);
+  } catch (err) {
+    game.ui.leaderboard([], game.user, s, 'Could not load global leaderboard right now.');
+  }
 }
 
 function openGarage() {
@@ -577,11 +646,17 @@ function endShift() {
   setHorn(false);
   game.sfx.engine(0, 0, false);
   game.ui.summary(r, bankrupt);
+  const totalDeliveries = (s.totalDeliveries || 0) + r.delivered;
+  const totalKm = +((s.totalKm || 0) + r.km).toFixed(2);
+  const totalEarned = +((s.totalEarned || 0) + Math.max(0, r.fees + r.tips)).toFixed(2);
   if (bankrupt) {
     const best = Math.max(s.best || 0, r.cashOnHand + r.payout);
-    writeSave({ ...defaultSave(), best });
+    writeSave({ ...defaultSave(), best, totalDeliveries, totalKm, totalEarned });
   } else {
-    writeSave({ ...s, day: s.day + 1, cash: r.after, fuel: sh.fuel, rating: sh.rating, ratingN: sh.ratingN, best: Math.max(s.best || 0, r.after) });
+    writeSave({
+      ...s, day: s.day + 1, cash: r.after, fuel: sh.fuel, rating: sh.rating, ratingN: sh.ratingN,
+      best: Math.max(s.best || 0, r.after), totalDeliveries, totalKm, totalEarned,
+    });
   }
   show('scrSummary');
 }
@@ -596,6 +671,13 @@ function goFullscreen() {
 $('btnStart').onclick = startShift;
 $('btnGarage').onclick = openGarage;
 $('btnSumGarage').onclick = openGarage;
+$('btnLeader').onclick = () => openLeaderboard('scrTitle');
+$('btnSumLeader').onclick = () => openLeaderboard('scrSummary');
+$('btnLbRefresh').onclick = () => openLeaderboard(game.lbReturn);
+$('btnLbClose').onclick = () => {
+  if (game.lbReturn === 'scrSummary') { game.state = 'summary'; show('scrSummary'); }
+  else titleScreen();
+};
 $('btnGarDone').onclick = () => titleScreen();
 $('btnHow').onclick = () => show('scrHow');
 $('btnHowBack').onclick = () => titleScreen();

@@ -1,0 +1,11 @@
+.git
+android
+releases
+tools
+*.apk
+*.log
+*.map
+*.d.ts
+*.tsbuildinfo
+node_modules/.cache
+.env*
